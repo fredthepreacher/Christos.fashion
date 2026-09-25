@@ -8,6 +8,11 @@
 [functions]
   node_bundler = "esbuild"
 
+# Netlify Image CDN may resize/convert Printify mockups on the fly
+# (/.netlify/images?url=…&w=…&fm=webp). Only this host is allowed.
+[images]
+  remote_images = ["https://images-api\\.printify\\.com/.*"]
+
 # The shop is server-rendered from the live Printify catalog (crawlable by AI
 # answer engines that don't run JavaScript). /collections/all 301s here.
 [[redirects]]

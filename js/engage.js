@@ -18,6 +18,7 @@
 // ============================================================
 import { Cart, CartUI, getCatalog } from './cart.js';
 import { openVariantPicker } from './variant-picker.js';
+import { cdn } from './product-card.js';
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SAVED_KEY = 'cf_saved_v1';
@@ -170,6 +171,7 @@ document.addEventListener('click', e => {
   } else {
     list.unshift({ id, title: b.dataset.saveTitle, url: b.dataset.saveUrl, img: b.dataset.saveImg, price: Number(b.dataset.savePrice || 0) });
     list = list.slice(0, 40);
+    window.cfTrack?.('add_to_wishlist', { currency: 'USD', value: Number(b.dataset.savePrice || 0) / 100, items: [{ item_id: id, item_name: b.dataset.saveTitle }] });
     b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
     try { navigator.vibrate?.(8); } catch { /* unsupported */ }
     toast(`<strong>Saved.</strong> Find it anytime under <button type="button" class="toast-link" data-saved-toggle>Saved ♥</button>`);
@@ -201,7 +203,7 @@ function renderSavedDrawer() {
   if (!box) return;
   const list = savedList();
   box.innerHTML = list.length ? list.map(s => `<div class="cart-item saved-item">
-      <div class="cart-item-img">${s.img ? `<img src="${esc(s.img)}" alt="" width="72" height="72" loading="lazy">` : ''}</div>
+      <div class="cart-item-img">${s.img ? `<img src="${esc(cdn(s.img, 160))}" data-src="${esc(s.img)}" onerror="this.onerror=null;this.src=this.dataset.src" alt="" width="72" height="72" loading="lazy">` : ''}</div>
       <div class="cart-item-details"><a class="cart-item-name" href="${esc(s.url)}">${esc(s.title)}</a><p class="cart-item-variant">From ${fmt(s.price)}</p>
       <div class="cart-item-row"><button type="button" class="btn btn-sm btn-primary" data-quick-add="${esc(s.id)}">Add to bag</button></div></div>
       <button class="cart-remove-btn" type="button" data-save="${esc(s.id)}" aria-label="Remove ${esc(s.title)} from Saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
@@ -238,7 +240,7 @@ function renderRecent() {
     const section = box.closest('[data-recent-section]') || box;
     if (!list.length) { section.hidden = true; return; }
     section.hidden = false;
-    box.innerHTML = list.map(x => `<a class="recent-card" href="${esc(x.url)}">${x.img ? `<img src="${esc(x.img)}" alt="" width="160" height="160" loading="lazy">` : ''}<span>${esc(x.title)}</span><strong>${fmt(x.price)}</strong></a>`).join('');
+    box.innerHTML = list.map(x => `<a class="recent-card" href="${esc(x.url)}">${x.img ? `<img src="${esc(cdn(x.img, 320))}" data-src="${esc(x.img)}" onerror="this.onerror=null;this.src=this.dataset.src" alt="" width="160" height="160" loading="lazy">` : ''}<span>${esc(x.title)}</span><strong>${fmt(x.price)}</strong></a>`).join('');
   });
 }
 
@@ -278,6 +280,7 @@ function initVerseCard() {
     card.querySelector('[data-verse-share]')?.addEventListener('click', async () => {
       const shareText = `“${text}” — ${ref}`;
       try {
+        window.cfTrack?.('share', { method: navigator.share ? 'native' : 'copy', content_type: 'verse', item_id: ref });
         if (navigator.share) await navigator.share({ text: shareText, url: 'https://christos.fashion/' });
         else { await navigator.clipboard.writeText(shareText + ' https://christos.fashion/'); toast('Verse copied — pass it on.'); }
       } catch { /* dismissed */ }
@@ -330,6 +333,43 @@ function initDropdown() {
     dd.addEventListener('keydown', e => { if (e.key === 'Escape') { set(false); btn.focus(); } });
   });
 }
+
+// ── Keyboard focus trap for open dialogs (bag, saved, options, menu) ──
+// Keeps Tab / Shift+Tab inside whichever overlay is open so keyboard and
+// screen-reader users can't wander into the page hidden behind it.
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])';
+function openDialog() {
+  const menu = document.getElementById('nav-drawer');
+  if (menu && menu.classList.contains('open')) return { root: menu, extra: document.getElementById('hamburger') };
+  const picker = document.querySelector('.variant-modal-overlay.open .variant-modal');
+  if (picker) return { root: picker };
+  const saved = document.getElementById('saved-drawer');
+  if (saved && saved.classList.contains('open')) return { root: saved };
+  const bag = document.getElementById('cart-drawer');
+  if (bag && bag.classList.contains('open')) return { root: bag };
+  return null;
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const d = openDialog();
+  if (!d) return;
+  const items = Array.from(d.root.querySelectorAll(FOCUSABLE)).filter(el => el.offsetParent !== null || el === document.activeElement);
+  if (d.extra) items.unshift(d.extra);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  const inside = items.includes(document.activeElement) || d.root === document.activeElement;
+  if (!inside) { e.preventDefault(); first.focus(); return; }
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === d.root)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+// ── Measurement hooks (GA4-only events; nothing fires without consent) ──
+document.addEventListener('click', e => {
+  const cta = e.target.closest('[data-track]');
+  if (cta) window.cfTrack?.('select_promotion', { promotion_name: cta.dataset.track, creative_slot: cta.dataset.trackSlot || location.pathname });
+  const guideLink = e.target.closest('a[href^="/guides/"]');
+  if (guideLink) window.cfTrack?.('select_content', { content_type: 'guide', item_id: guideLink.getAttribute('href') });
+});
 
 // ── Boot ──────────────────────────────────────────────────────────
 function boot() {

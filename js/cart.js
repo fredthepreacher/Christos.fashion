@@ -10,6 +10,8 @@
 // js/engage.js listens for these to run the add-to-cart celebration.
 // ============================================================
 
+import { cdn } from './product-card.js';
+
 const CART_KEY = 'cf_cart_v1';
 export const FREE_SHIPPING_CENTS = 5000;
 export const FLAT_SHIPPING_CENTS = 599;
@@ -171,7 +173,7 @@ export const CartUI = {
 
     itemsEl.innerHTML = items.map(item => `
       <div class="cart-item" data-pid="${esc(item.productId)}" data-vid="${esc(item.variantId)}">
-        <div class="cart-item-img">${item.image ? `<img src="${esc(item.image)}" alt="" loading="lazy" width="72" height="72"/>` : '<div class="cart-item-img-placeholder"></div>'}</div>
+        <div class="cart-item-img">${item.image ? `<img src="${esc(cdn(item.image, 160))}" data-src="${esc(item.image)}" onerror="this.onerror=null;this.src=this.dataset.src" alt="" loading="lazy" width="72" height="72"/>` : '<div class="cart-item-img-placeholder"></div>'}</div>
         <div class="cart-item-details">
           <p class="cart-item-name">${esc(item.title)}</p>
           <p class="cart-item-variant">${esc(item.variantTitle)}</p>
@@ -247,7 +249,7 @@ function renderUpsell(items, subtotal) {
     box.hidden = false;
     box.innerHTML = `<p class="cart-upsell-label">${closes ? 'Add this & ship free' : 'Pairs well with your bag'}</p>
       <div class="cart-upsell-card">
-        ${p.image ? `<img src="${esc(p.image)}" alt="" width="56" height="56" loading="lazy">` : ''}
+        ${p.image ? `<img src="${esc(cdn(p.image, 120))}" data-src="${esc(p.image)}" onerror="this.onerror=null;this.src=this.dataset.src" alt="" width="56" height="56" loading="lazy">` : ''}
         <div><a href="${esc(p.productUrl)}">${esc(title)}</a><span>${p.variants.length > 1 ? 'From ' : ''}${formatPrice(pick.lo)}</span></div>
         <button type="button" class="btn btn-sm btn-outline" data-quick-add="${esc(p.id)}">Add</button>
       </div>`;

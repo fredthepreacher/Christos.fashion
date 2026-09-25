@@ -117,6 +117,7 @@ if (sticky && cta && 'IntersectionObserver' in window) {
 // Share
 document.getElementById('pdp-share')?.addEventListener('click', async () => {
   const data = { title: product.cleanTitle + ' — Christos.Fashion', url: location.origin + product.productUrl };
+  window.cfTrack?.('share', { method: navigator.share ? 'native' : 'copy', content_type: 'product', item_id: product.id });
   try {
     if (navigator.share) await navigator.share(data);
     else { await navigator.clipboard.writeText(data.url); toast('Link copied — pass it on.'); }

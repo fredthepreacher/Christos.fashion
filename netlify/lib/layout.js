@@ -203,7 +203,7 @@ function organizationNode() {
     foundingDate: '2025',
     areaServed: { '@type': 'Country', name: 'United States' },
     currenciesAccepted: 'USD',
-    paymentAccepted: 'Credit Card, Debit Card, Apple Pay, Google Pay',
+    paymentAccepted: 'Credit Card, Debit Card',
     sameAs: ['https://instagram.com/christos.fashion', 'https://tiktok.com/@christos.fashion', 'https://facebook.com/christosfashion'],
     contactPoint: { '@type': 'ContactPoint', contactType: 'customer service', email: 'hello@christos.fashion', availableLanguage: 'English', areaServed: 'US' },
     knowsAbout: ['Christian apparel', 'Christian t-shirts', 'Christian hats', 'Christian streetwear', 'Faith Over Fear', 'Bible verse apparel', 'Print-on-demand apparel'],
@@ -257,6 +257,25 @@ function jsonLd(graph) {
   return `<script type="application/ld+json">${body}</script>`;
 }
 
+
+// ── Responsive remote images via Netlify Image CDN ─────────────────
+// Printify mockups are ~1000px JPEGs; cards render at ~300px. Serve
+// resized WebP through /.netlify/images (allow-listed in netlify.toml
+// [images].remote_images). The original URL stays in data-src and an
+// onerror handler falls back to it, so an Image CDN problem can never
+// leave a broken image. Structured data / feeds keep original URLs.
+function cdn(url, w) {
+  if (!url || !/^https:\/\/images-api\.printify\.com\//.test(url)) return url;
+  return `/.netlify/images?url=${encodeURIComponent(url)}&w=${w}&fm=webp&q=78`;
+}
+function imgAttrs(url, widths, sizes) {
+  if (!url) return '';
+  if (!/^https:\/\/images-api\.printify\.com\//.test(url)) return `src="${esc(url)}"`;
+  const set = widths.map(w => `${cdn(url, w)} ${w}w`).join(', ');
+  return `src="${esc(cdn(url, widths[widths.length - 1]))}" srcset="${esc(set)}" sizes="${esc(sizes)}" data-src="${esc(url)}" onerror="this.onerror=null;this.removeAttribute('srcset');this.src=this.dataset.src"`;
+}
+const CARD_SIZES = '(max-width: 900px) 46vw, (max-width: 1100px) 30vw, 290px';
+
 // ── Product card (server-rendered twin of js/product-card.js) ─────
 function money(cents) { return '$' + (Number(cents || 0) / 100).toFixed(2); }
 function colorSwatches(p) {
@@ -277,10 +296,10 @@ function productCard(p, i, headingTag) {
   const prices = p.variants.map(v => v.price);
   const lo = Math.min(...prices);
   const multi = p.variants.length > 1;
-  const img2 = p.images && p.images[1] ? `<img class="card-img-alt" src="${esc(p.images[1])}" alt="" loading="lazy" decoding="async" width="600" height="600" aria-hidden="true">` : '';
+  const img2 = p.images && p.images[1] ? `<img class="card-img-alt" ${imgAttrs(p.images[1], [400, 700], CARD_SIZES)} alt="" loading="lazy" decoding="async" width="600" height="600" aria-hidden="true">` : '';
   return `<article class="product-card card-v3" data-product-id="${esc(p.id)}" data-category="${esc(p.category)}" data-price="${lo}" data-collections="${esc((p.collections || []).join(' '))}" style="--i:${i}">
   <a class="product-card-main-link" href="${esc(p.productUrl)}">
-    <div class="product-img-wrap">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.cleanTitle)} — Christian ${p.category === 'hats' ? 'hat' : 'apparel'} by Christos.Fashion" loading="${i < 4 ? 'eager' : 'lazy'}" decoding="async" width="600" height="600">` : ''}${img2}${badgeFor(p)}</div>
+    <div class="product-img-wrap">${p.image ? `<img ${imgAttrs(p.image, [400, 700], CARD_SIZES)} alt="${esc(p.cleanTitle)} — Christian ${p.category === 'hats' ? 'hat' : 'apparel'} by Christos.Fashion" loading="${i < 4 ? 'eager' : 'lazy'}" decoding="async" width="600" height="600">` : ''}${img2}${badgeFor(p)}</div>
     <div class="product-info">
       <${h} class="product-name">${esc(p.cleanTitle)}</${h}>
       ${colorSwatches(p)}
@@ -295,5 +314,5 @@ function productCard(p, i, headingTag) {
 module.exports = {
   SITE, FREE_SHIPPING_CENTS, FLAT_SHIPPING_CENTS, COLLECTION_LINKS, GUIDE_LINKS, ICONS,
   esc, money, headAssets, socialMeta, header, footer, jsonLd,
-  organizationNode, websiteNode, returnPolicyNode, shippingDetailsNode, productCard,
+  organizationNode, websiteNode, returnPolicyNode, shippingDetailsNode, productCard, cdn, imgAttrs,
 };

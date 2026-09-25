@@ -6,6 +6,14 @@ const HEART = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" strok
 
 export function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 export function money(c) { return '$' + (Number(c || 0) / 100).toFixed(2); }
+const PRINTIFY = /^https:\/\/images-api\.printify\.com\//;
+export function cdn(url, w) { return url && PRINTIFY.test(url) ? `/.netlify/images?url=${encodeURIComponent(url)}&w=${w}&fm=webp&q=78` : url; }
+const CARD_SIZES = '(max-width: 900px) 46vw, (max-width: 1100px) 30vw, 290px';
+function imgAttrs(url) {
+  if (!url) return '';
+  if (!PRINTIFY.test(url)) return `src="${esc(url)}"`;
+  return `src="${esc(cdn(url, 700))}" srcset="${esc(cdn(url, 400) + ' 400w, ' + cdn(url, 700) + ' 700w')}" sizes="${CARD_SIZES}" data-src="${esc(url)}" onerror="this.onerror=null;this.removeAttribute('srcset');this.src=this.dataset.src"`;
+}
 export function cleanTitle(t) { return String(t || '').split(' | ')[0].trim(); }
 
 function swatches(p) {
@@ -29,10 +37,10 @@ export function productCard(p, i, headingTag) {
   const lo = Math.min(...p.variants.map(v => v.price));
   const multi = p.variants.length > 1;
   const url = p.productUrl || '/shop.html';
-  const img2 = p.images && p.images[1] ? `<img class="card-img-alt" src="${esc(p.images[1])}" alt="" loading="lazy" decoding="async" width="600" height="600" aria-hidden="true">` : '';
+  const img2 = p.images && p.images[1] ? `<img class="card-img-alt" ${imgAttrs(p.images[1])} alt="" loading="lazy" decoding="async" width="600" height="600" aria-hidden="true">` : '';
   return `<article class="product-card card-v3" data-product-id="${esc(p.id)}" data-category="${esc(p.category)}" data-price="${lo}" data-collections="${esc((p.collections || []).join(' '))}" style="--i:${i}">
   <a class="product-card-main-link" href="${esc(url)}">
-    <div class="product-img-wrap">${p.image ? `<img src="${esc(p.image)}" alt="${esc(title)} — Christian ${p.category === 'hats' ? 'hat' : 'apparel'} by Christos.Fashion" loading="lazy" decoding="async" width="600" height="600">` : ''}${img2}${badge(p)}</div>
+    <div class="product-img-wrap">${p.image ? `<img ${imgAttrs(p.image)} alt="${esc(title)} — Christian ${p.category === 'hats' ? 'hat' : 'apparel'} by Christos.Fashion" loading="lazy" decoding="async" width="600" height="600">` : ''}${img2}${badge(p)}</div>
     <div class="product-info">
       <${h} class="product-name">${esc(title)}</${h}>
       ${swatches(p)}

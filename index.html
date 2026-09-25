@@ -51,7 +51,7 @@
       "foundingDate": "2025",
       "areaServed": {"@type": "Country", "name": "United States"},
       "currenciesAccepted": "USD",
-      "paymentAccepted": "Credit Card, Debit Card, Apple Pay, Google Pay",
+      "paymentAccepted": "Credit Card, Debit Card",
       "sameAs": ["https://instagram.com/christos.fashion", "https://tiktok.com/@christos.fashion", "https://facebook.com/christosfashion"],
       "contactPoint": {"@type": "ContactPoint", "contactType": "customer service", "email": "hello@christos.fashion", "availableLanguage": "English", "areaServed": "US"},
       "knowsAbout": ["Christian apparel", "Christian t-shirts", "Christian hats", "Christian streetwear", "Faith Over Fear", "Bible verse apparel", "Print-on-demand apparel"],
@@ -173,17 +173,17 @@
   <div class="hero-v3-glow" aria-hidden="true"></div>
   <div class="container hero-v3-inner">
     <div class="hero-v3-copy">
-      <a class="pill-link" href="/collections/therapy"><span class="pill-dot" aria-hidden="true"></span>New · The Therapy Collection is live <span aria-hidden="true">→</span></a>
-      <h1 id="hero-title" class="hero-v3-title">You were never meant to <em>blend in.</em><span class="hero-v3-kicker">Wear your faith.</span></h1>
+      <a class="pill-link" href="/collections/therapy" data-track="hero_pill_therapy"><span class="pill-dot" aria-hidden="true"></span><span>New<span class="pill-long"> · The Therapy Collection is live</span><span class="pill-short">: Therapy Collection</span></span><span aria-hidden="true">→</span></a>
+      <h1 id="hero-title" class="hero-v3-title">You were never meant to <em>blend in.</em><span class="hero-v3-kicker">Christian tees &amp; hats<span class="kick-tail"> · Wear your faith</span></span></h1>
       <p class="hero-v3-lede">Bold Christian shirts and hats with a message worth carrying — Faith Over Fear, Jesus Saves, Pray Work Repeat and more. Made to order for believers who live it beyond Sunday.</p>
       <div class="hero-v3-actions">
-        <a class="btn btn-primary btn-lg btn-shine" href="/shop.html">Shop the Collection <span class="btn-arrow" aria-hidden="true">→</span></a>
-        <a class="btn btn-glass btn-lg" href="#find-your-message">Find your message</a>
+        <a class="btn btn-primary btn-lg btn-shine" href="/shop.html" data-track="hero_shop">Shop the Collection <span class="btn-arrow" aria-hidden="true">→</span></a>
+        <a class="btn btn-glass btn-lg" href="#find-your-message" data-track="hero_quiz">Find your message</a>
       </div>
       <ul class="hero-v3-proof" aria-label="Why shop with Christos.Fashion">
         <li><strong>Free US shipping</strong> on $50+</li>
         <li><strong>XS–5XL</strong> on most tees</li>
-        <li><strong>Made to order</strong> · zero waste</li>
+        <li><strong>Made to order</strong> · no overstock</li>
         <li><strong>Stripe</strong> secure checkout</li>
       </ul>
     </div>
@@ -240,28 +240,28 @@
       <a class="link-arrow" href="/shop.html">Shop everything <span aria-hidden="true">→</span></a>
     </div>
     <div class="bento">
-      <a class="bento-tile bento-xl tone-gold reveal" href="/collections/therapy">
+      <a class="bento-tile bento-xl tone-gold reveal" href="/collections/therapy" data-track="bento_therapy">
         <img src="/assets/designs/scripture-is-my-therapy.webp" alt="" width="600" height="600" loading="lazy" decoding="async">
         <span class="bento-tag">New</span>
         <span class="bento-copy"><strong>The Therapy Collection</strong><small>Scripture &amp; prayer, embroidered on everyday caps.</small></span>
         <span class="bento-go" aria-hidden="true">→</span>
       </a>
-      <a class="bento-tile tone-ivory reveal" style="--reveal-delay:.06s" href="/collections/faith-over-fear">
+      <a class="bento-tile tone-ivory reveal" style="--reveal-delay:.06s" href="/collections/faith-over-fear" data-track="bento_faith-over-fear">
         <img src="/assets/designs/faith-over-fear.webp" alt="" width="600" height="600" loading="lazy" decoding="async">
         <span class="bento-copy"><strong>Faith Over Fear</strong><small>The signature tee · many colors</small></span>
         <span class="bento-go" aria-hidden="true">→</span>
       </a>
-      <a class="bento-tile tone-ivory reveal" style="--reveal-delay:.12s" href="/collections/jesus-saves">
+      <a class="bento-tile tone-ivory reveal" style="--reveal-delay:.12s" href="/collections/jesus-saves" data-track="bento_jesus-saves">
         <img src="/assets/designs/jesus-saves-hat.webp" alt="" width="600" height="600" loading="lazy" decoding="async">
         <span class="bento-copy"><strong>Jesus Saves</strong><small>The trucker hat</small></span>
         <span class="bento-go" aria-hidden="true">→</span>
       </a>
-      <a class="bento-tile tone-photo reveal" style="--reveal-delay:.18s" href="/collections/christian-shirts">
+      <a class="bento-tile tone-photo reveal" style="--reveal-delay:.18s" href="/collections/christian-shirts" data-track="bento_christian-shirts">
         <img src="/assets/photos/community-03-640.webp" alt="" width="640" height="640" loading="lazy" decoding="async">
         <span class="bento-copy"><strong>Christian Shirts</strong><small>Built by Faith · Pray Work Repeat · more</small></span>
         <span class="bento-go" aria-hidden="true">→</span>
       </a>
-      <a class="bento-tile tone-photo reveal" style="--reveal-delay:.24s" href="/collections/christian-hats">
+      <a class="bento-tile tone-photo reveal" style="--reveal-delay:.24s" href="/collections/christian-hats" data-track="bento_christian-hats">
         <img src="/assets/photos/community-02-640.webp" alt="" width="640" height="640" loading="lazy" decoding="async">
         <span class="bento-copy"><strong>Christian Hats</strong><small>Truckers &amp; embroidered caps</small></span>
         <span class="bento-go" aria-hidden="true">→</span>
@@ -295,6 +295,25 @@
     <p class="eyebrow">Welcome Back</p>
     <h2 id="recent-title" class="h-sub">Pick up where you left off</h2>
     <div class="recent-row" data-recently-viewed></div>
+  </div>
+</section>
+
+<!-- ═════════ HOW ORDERING WORKS (objection handling + AEO) ═════════ -->
+<section class="section section-tight" id="how-it-works" aria-labelledby="how-title">
+  <div class="container">
+    <div class="section-head-row">
+      <div>
+        <p class="eyebrow">What Happens After You Order</p>
+        <h2 id="how-title" class="h-display">Printed for you. <em>Shipped to your door.</em></h2>
+      </div>
+      <a class="link-arrow" href="/shipping.html">Shipping details <span aria-hidden="true">→</span></a>
+    </div>
+    <ol class="steps">
+      <li class="step reveal"><span class="step-n" aria-hidden="true">1</span><h3>Choose your message</h3><p>Pick a design, color and size. Tees run XS–5XL depending on the design; hats are adjustable.</p></li>
+      <li class="step reveal" style="--reveal-delay:.06s"><span class="step-n" aria-hidden="true">2</span><h3>Check out securely</h3><p>Pay by credit or debit card through Stripe — we never see or store your card number. US shipping is $5.99 — free on orders of $50+.</p></li>
+      <li class="step reveal" style="--reveal-delay:.12s"><span class="step-n" aria-hidden="true">3</span><h3>We print it for you</h3><p>Your piece is made to order by our print partner Printify — usually 2–7 business days.</p></li>
+      <li class="step reveal" style="--reveal-delay:.18s"><span class="step-n" aria-hidden="true">4</span><h3>It ships to you</h3><p>US transit is typically 3–5 business days, with tracking by email. Arrived damaged or misprinted? We make it right within 30 days.</p></li>
+    </ol>
   </div>
 </section>
 
@@ -355,7 +374,7 @@
         <figcaption>Sometimes a shirt opens a door before you say a word.</figcaption>
       </figure>
       <div class="value-card reveal" style="--reveal-delay:.05s"><span class="value-icon" aria-hidden="true">✦</span><h3>Message first</h3><p>Every design starts with a Christian truth and a real moment a believer walks through — not a slogan to fill a shirt.</p></div>
-      <div class="value-card reveal" style="--reveal-delay:.1s"><span class="value-icon" aria-hidden="true">♻</span><h3>Made to order</h3><p>Printed after you order through our print partner Printify — no warehouses of unsold stock, no waste.</p></div>
+      <div class="value-card reveal" style="--reveal-delay:.1s"><span class="value-icon" aria-hidden="true">♻</span><h3>Made to order</h3><p>Printed after you order through our print partner Printify — no warehouses of unsold stock.</p></div>
       <div class="value-card reveal" style="--reveal-delay:.15s"><span class="value-icon" aria-hidden="true">⤢</span><h3>Every believer, every size</h3><p>Most tees run XS through 5XL. Hats are adjustable. Nobody gets left out of the conversation.</p></div>
       <div class="value-card reveal" style="--reveal-delay:.2s"><span class="value-icon" aria-hidden="true">🔒</span><h3>Straight-up policies</h3><p>Stripe-secured checkout, free US shipping on $50+, and misprints or damage made right within 30 days.</p></div>
     </div>

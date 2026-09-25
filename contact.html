@@ -155,11 +155,11 @@
             </p>
 
             <div class="social-links" style="justify-content:flex-start; margin-top:0">
-              <a href="https://instagram.com/christos.fashion" target="_blank" rel="noreferrer noopener" class="social-btn" aria-label="Instagram">
+              <a href="https://instagram.com/christos.fashion" target="_blank" rel="noreferrer noopener" class="social-btn" aria-label="@christos.fashion on Instagram">
                 <svg class="social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
                 @christos.fashion
               </a>
-              <a href="https://tiktok.com/@christos.fashion" target="_blank" rel="noreferrer noopener" class="social-btn" aria-label="TikTok">
+              <a href="https://tiktok.com/@christos.fashion" target="_blank" rel="noreferrer noopener" class="social-btn" aria-label="@christos.fashion on TikTok">
                 <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.5a8.23 8.23 0 004.81 1.54V6.59a4.85 4.85 0 01-1.04.1z"/></svg>
                 @christos.fashion
               </a>
@@ -194,6 +194,7 @@
                   method="POST"
                   data-netlify="true"
                   netlify-honeypot="_gotcha"
+                  enctype="multipart/form-data"
                   aria-label="Contact form">
 
               <input type="hidden" name="form-name" value="contact" />
@@ -221,24 +222,36 @@
                 </select>
               </div>
 
+              <div class="form-group" id="order-fields">
+                <label for="contact-order">Order number <span class="label-hint">(optional — speeds up order &amp; replacement help)</span></label>
+                <input type="text" id="contact-order" name="order_id" class="form-input" placeholder="The “Order ID” on your confirmation page" autocomplete="off" inputmode="text" />
+              </div>
+
+              <div class="form-group" id="photo-field" hidden>
+                <label for="contact-photo">Photo of the issue <span class="label-hint">(optional, JPG/PNG up to 8&nbsp;MB)</span></label>
+                <input type="file" id="contact-photo" name="photo" class="form-input form-file" accept="image/*" />
+              </div>
+
               <div class="form-group">
                 <label for="contact-message">Message</label>
-                <textarea id="contact-message" name="message" class="form-textarea" placeholder="Tell us how we can help..." required></textarea>
+                <textarea id="contact-message" name="message" class="form-textarea" rows="5" placeholder="Tell us how we can help..." required></textarea>
               </div>
 
               <!-- Prevent spam bots (Netlify honeypot) -->
               <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true" />
 
-              <div id="form-success" style="display:none; background:var(--surface-2); border:1px solid var(--border-gold); border-radius:var(--radius); padding:20px; text-align:center">
+              <div id="form-success" tabindex="-1" style="display:none; background:var(--surface-2); border:1px solid var(--border-gold); border-radius:var(--radius); padding:20px; text-align:center">
                 <p style="color:var(--gold-light); font-weight:600; margin-bottom:4px">Message Sent!</p>
-                <p style="color:var(--cream-60); font-size:.88rem">We'll get back to you within 1–2 business days.</p>
+                <p style="color:var(--cream-60); font-size:.88rem">We'll reply to your email within 1–2 business days. For damaged or misprinted items, keep the item and packaging until we confirm the next step.</p>
               </div>
+
+              <p id="form-error" role="alert" hidden></p>
 
               <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center">
                 Send Message <span class="btn-arrow" aria-hidden="true">→</span>
               </button>
 
-              <p style="font-size:.78rem; color:var(--cream-18); text-align:center; margin-top:4px">
+              <p style="font-size:.8rem; color:var(--cream-35); text-align:center; margin-top:4px">
                 Your information is never shared or sold. Period.
               </p>
 
@@ -343,31 +356,43 @@
   <style>.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}</style>
 
   <script>
-    // Contact form — AJAX submit to Netlify Forms ("contact"),
-    // then show the inline success banner without leaving the page.
+    // Contact form — AJAX submit to Netlify Forms ("contact"). Sent as
+    // multipart FormData so the optional photo upload works; shows an inline
+    // success banner (focused for screen readers) or a visible error.
     (function () {
       const form = document.getElementById('contact-form');
       if (!form) return;
+      const subject = document.getElementById('contact-subject');
+      const photo = document.getElementById('photo-field');
+      const syncPhoto = () => { if (photo) photo.hidden = !subject || subject.value !== 'return'; };
+      subject?.addEventListener('change', syncPhoto); syncPhoto();
+      const topic = new URLSearchParams(location.search).get('topic');
+      if (topic && subject && subject.querySelector('option[value="' + topic + '"]')) { subject.value = topic; syncPhoto(); }
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         const banner = document.getElementById('form-success');
+        const errEl  = document.getElementById('form-error');
         const btn    = form.querySelector('button[type="submit"]');
+        const file   = document.getElementById('contact-photo')?.files?.[0];
+        if (errEl) errEl.hidden = true;
+        if (file && file.size > 8 * 1024 * 1024) {
+          if (errEl) { errEl.textContent = 'That photo is over 8 MB — please choose a smaller one.'; errEl.hidden = false; }
+          return;
+        }
         btn.disabled = true;
         btn.textContent = 'Sending…';
         try {
-          const res = await fetch('/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams(new FormData(form)).toString(),
-          });
+          const res = await fetch('/', { method: 'POST', body: new FormData(form) });
           if (!res.ok) throw new Error('HTTP ' + res.status);
-          if (banner) banner.style.display = 'block';
+          if (banner) { banner.style.display = 'block'; banner.focus(); }
           btn.style.display = 'none';
           form.querySelectorAll('.form-group').forEach(g => g.style.display = 'none');
+          window.cfTrack?.('generate_lead', { content_name: 'Contact form', method: subject?.value || 'contact' });
         } catch (err) {
           console.error('Contact form failed:', err);
+          if (errEl) { errEl.textContent = 'Your message didn’t send. Please try again, or email hello@christos.fashion directly.'; errEl.hidden = false; }
           btn.disabled = false;
-          btn.textContent = 'Try Again — Send Message';
+          btn.textContent = 'Try again — Send Message';
         }
       });
     })();
