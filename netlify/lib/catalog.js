@@ -1,6 +1,12 @@
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 
 const PRODUCT_OVERRIDES = {
+  // Two Printify products are both titled "Built by Faith T-Shirt", which
+  // gave two URLs the same <title>/H1 (duplicate-title signal in Search
+  // Console). This one is the semi-fitted cut (per its own description).
+  '6a432a94a19392bba5093566': {
+    title: 'Built by Faith Semi-Fitted Tee | Christian Cross Typography, Inspirational Faith Shirt',
+  },
   '6a431946030b9049f40d7dc5': {
     title: 'Jesus Saves Trucker Hat | Christian Snapback Cap',
     description:
@@ -43,7 +49,11 @@ function stripHtml(value) {
 }
 
 function cleanTitle(raw) {
-  return String(raw || '').split(' | ')[0].trim();
+  // Printify titles are inconsistent ("Pray Work Repeat tee", "Prayer Is My
+  // Therapy hat"). Capitalise a trailing garment word so storefront titles,
+  // H1s and schema names read consistently. Slugs are lowercase either way.
+  return String(raw || '').split(' | ')[0].trim()
+    .replace(/\b(tee|hat|cap|hoodie|t-shirt|shirt)$/, w => w.charAt(0).toUpperCase() + w.slice(1));
 }
 
 function tagToCategory(tags, title) {
@@ -133,6 +143,7 @@ function normalizeProduct(p) {
     category,
     slug: slugify(cleanTitle(title)),
     visible: p.visible !== false,
+    updatedAt: p.updated_at || p.created_at || null,
   };
   product.collections = collectionTags(product);
   product.productUrl = `/products/${product.slug}--${product.id}`;

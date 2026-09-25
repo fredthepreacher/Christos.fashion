@@ -4,11 +4,32 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Order Confirmed — Christos.Fashion</title>
+<!-- cf:head -->
+<link rel="preload" href="/assets/fonts/inter-tight-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css?v=6.0">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#0b0a09">
+<!-- /cf:head -->
+<!-- cf:social {"title": "Order Confirmed — Christos.Fashion", "description": "", "url": ""} -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Christos.Fashion">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="">
+<meta property="og:title" content="Order Confirmed — Christos.Fashion">
+<meta property="og:description" content="">
+<meta property="og:image" content="https://christos.fashion/assets/brand/og-default.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Order Confirmed — Christos.Fashion">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Order Confirmed — Christos.Fashion">
+<meta name="twitter:description" content="">
+<meta name="twitter:image" content="https://christos.fashion/assets/brand/og-default.jpg">
+<!-- /cf:social -->
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,300;1,300&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
   <style>
     .success-page {
       min-height: 100vh;
@@ -47,14 +68,8 @@
   </style>
   <script src="/js/analytics.js" defer></script>
 </head>
-<body>
-  <header class="nav" id="nav" role="banner">
-    <div class="nav-inner">
-      <nav class="nav-links"><a href="index.html" class="nav-link">Home</a><a href="shop.html" class="nav-link">Shop</a></nav>
-      <a href="index.html"><img src="assets/christos-logo-gold.png" alt="Christos.Fashion" class="nav-logo"/></a>
-      <div class="nav-right"><nav class="nav-links"><a href="faq.html" class="nav-link">FAQ</a><a href="contact.html" class="nav-link">Contact</a></nav></div>
-    </div>
-  </header>
+<body class="v3 page-checkout">
+  <header class="nav nav-v3 nav-checkout" id="nav" role="banner"><div class="nav-inner"><a class="nav-brand" href="/" aria-label="Christos.Fashion — Home"><img class="nav-logo" src="/assets/brand/logo-72.webp" srcset="/assets/brand/logo-72.webp 1x, /assets/brand/logo-144.webp 2x" width="104" height="72" alt="Christos.Fashion"></a><span class="checkout-secure">🔒 Secure checkout</span><a class="link-arrow" href="/shop.html">Keep shopping <span aria-hidden="true">→</span></a></div></header>
 
   <main class="success-page" id="main-content">
     <div class="success-card">
@@ -64,7 +79,7 @@
         </svg>
       </div>
       <p class="eyebrow">Order Confirmed</p>
-      <h1 style="font-family:'Cinzel',serif; font-size:1.6rem; margin-block:12px 8px">Thank You!</h1>
+      <h1 style="font-family:var(--font-display); font-size:2.4rem; font-weight:400; margin-block:12px 8px">Thank You!</h1>
       <p style="color:var(--cream-60); line-height:1.75">
         Your order is confirmed and will be sent to Printify for fulfillment.
         You'll receive a shipping confirmation by email once your item is on its way.
@@ -166,6 +181,15 @@
     // event has already gone by, so retry once the config fetch has had time.
     setTimeout(() => { analyticsReady = true; maybeTrackPurchase(); }, 1500);
   </script>
-  <script src="script.js"></script>
+  <script src="/script.js" defer></script>
+  <script type="module">
+    // A small, one-time celebration for a completed order (purely visual —
+    // conversion reporting is handled separately and server-verified above).
+    import { confetti } from '/js/engage.js';
+    try {
+      const key = 'cf_celebrated_' + (new URLSearchParams(location.search).get('order') || 'x');
+      if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); setTimeout(() => confetti(undefined, window.innerHeight / 3, 60), 400); }
+    } catch (e) { /* storage blocked */ }
+  </script>
 </body>
 </html>
