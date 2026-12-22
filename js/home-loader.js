@@ -12,11 +12,10 @@ import { productCard, cleanTitle } from './product-card.js';
 const FEATURED_EXCLUDE_IDS = ['6a432a94a19392bba5093566'];
 
 function pickFeatured(products) {
-  const pool = products.filter(p => !FEATURED_EXCLUDE_IDS.includes(p.id));
-  const hat = pool.find(p => p.category === 'hats' && cleanTitle(p.title).toLowerCase().includes('jesus saves')) || pool.find(p => p.category === 'hats');
-  const featured = pool.filter(p => p !== hat && !(p.collections || []).includes('therapy')).slice(0, hat ? 3 : 4);
-  if (hat) featured.splice(1, 0, hat);
-  return featured;
+  const pool = products.filter(p => !FEATURED_EXCLUDE_IDS.includes(p.id) && p.variants?.some(v => v.inStock !== false));
+  const priority = ['6a7fa2ef91b63b6be306c5d8', '6a431946030b9049f40d7dc5', '6a432bd03382d356080636be', '6a432a36f59def74d40954f2'];
+  const featured = priority.map(id => pool.find(p => p.id === id)).filter(Boolean);
+  return [...featured, ...pool.filter(p => !featured.includes(p) && !(p.collections || []).includes('therapy'))].slice(0, 4);
 }
 
 function render(grid, list, name) {

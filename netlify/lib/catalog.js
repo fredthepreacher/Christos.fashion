@@ -111,6 +111,14 @@ function normalizeProduct(p) {
   const title = ov.title || p.title || 'Christos.Fashion Product';
   const description = ov.description || p.description || '';
   const enabledVariants = (p.variants || []).filter(v => v.is_enabled);
+  // Only use supplier images explicitly associated with the selected variant.
+  const supplierImages = (p.images || []).filter(i => i && i.src);
+  const colorIds = new Set((p.options || []).filter(o => /colou?r/i.test(o.type || o.name || '')).flatMap(o => (o.values || []).map(v => v.id)));
+  const multipleColors = new Set(enabledVariants.flatMap(v => (v.options || []).filter(id => colorIds.has(id)))).size > 1;
+  const variantImages = v => {
+    const exact = supplierImages.filter(i => (i.variant_ids || []).some(id => String(id) === String(v.id)));
+    return [...new Set((exact.length ? exact : multipleColors ? [] : supplierImages).map(i => i.src))].slice(0, 6);
+  };
   const usedValueIds = {};
   enabledVariants.forEach(v => (v.options || []).forEach(id => { usedValueIds[id] = true; }));
 
@@ -131,6 +139,8 @@ function normalizeProduct(p) {
       sku: v.sku,
       options: v.options || [],
       inStock: v.is_available !== false,
+      image: variantImages(v)[0] || null,
+      images: variantImages(v),
     })),
     options: (p.options || []).map(o => ({
       name: o.name,
@@ -214,13 +224,14 @@ async function fetchCatalog(env = process.env, options = {}) {
 }
 
 function findProduct(products, requestSlug) {
-  const raw = decodeURIComponent(String(requestSlug || '')).replace(/^\/+|\/+$/g, '');
+  let raw;
+  try { raw = decodeURIComponent(String(requestSlug || '')).replace(/^\/+|\/+$/g, ''); } catch { return null; }
   const withoutExt = raw.replace(/\.html$/i, '');
   const parts = withoutExt.split('--');
   const maybeId = parts.length > 1 ? parts[parts.length - 1] : null;
   if (maybeId) {
     const byId = products.find(p => p.id === maybeId);
-    if (byId) return byId;
+    return byId || null;
   }
   const q = slugify(parts[0] || withoutExt);
   if (!q) return null;

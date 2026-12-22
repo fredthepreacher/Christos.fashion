@@ -25,6 +25,19 @@ let current = product.variants.length === 1 ? product.variants[0] : null;
 
 function paint(variant, missing) {
   current = variant;
+  const mainImage = document.querySelector('#pdp-slides img');
+  const thumbImage = document.querySelector('.pdp-thumb img');
+  const source = variant?.image || product.image;
+  if (source && mainImage) {
+    for (const img of [mainImage, thumbImage].filter(Boolean)) {
+      img.removeAttribute('srcset');
+      img.src = source;
+    }
+    const slider = document.getElementById('pdp-slides');
+    if (slider) slider.scrollLeft = 0;
+  }
+  const imageNote = document.getElementById('pdp-image-note');
+  if (imageNote) imageNote.textContent = variant && !variant.image ? 'Representative supplier mockup; selected color may differ.' : 'Supplier product mockups; other views may show different colors.';
   if (variant) {
     priceEl.textContent = fmt(variant.price);
     if (stickyPrice) stickyPrice.textContent = fmt(variant.price);

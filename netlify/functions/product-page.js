@@ -145,9 +145,7 @@ function productSchema(p, { canonical, desc, colors, sizes, gender, meaning }) {
     brand: { '@type': 'Brand', name: 'Christos.Fashion' },
     audience: { '@type': 'PeopleAudience', suggestedGender: gender },
     category,
-    material: p.category === 'hats' ? undefined : 'Cotton',
   };
-  if (!base.material) delete base.material;
 
   // Multi-variant products are published as a ProductGroup with one Product
   // per variant (Google's product-variant structured data), so each size /
@@ -174,7 +172,7 @@ function productSchema(p, { canonical, desc, colors, sizes, gender, meaning }) {
           '@type': 'Product',
           name: `${p.cleanTitle}${color || size ? ' — ' + [color, size].filter(Boolean).join(' / ') : ''}`,
           sku: v.sku || String(v.id),
-          image: images[0],
+          ...(v.image ? { image: v.image } : {}),
           ...(color ? { color } : {}),
           ...(size ? { size } : {}),
           offers: offerFor(v),
@@ -213,7 +211,8 @@ function renderProductPage(p, selectedVariantId, allProducts) {
   const title = `${p.cleanTitle} — ${kind} | Christos.Fashion`;
   const faqPairs = buildProductFaq(p, { colors, sizes, lo, hi, meaning });
   const parts = descriptionParts(p.description);
-  const imageList = (p.images && p.images.length ? p.images : [p.image]).filter(Boolean);
+  const imageList = (selectedVariant?.images?.length ? selectedVariant.images : p.images && p.images.length ? p.images : [p.image]).filter(Boolean);
+  const primaryImage = imageList[0] || null;
   const isTherapy = p.collections.includes('therapy');
   const collectionCrumb = isTherapy ? ['The Therapy Collection', '/collections/therapy']
     : p.collections.includes('faith-over-fear') ? ['Faith Over Fear', '/collections/faith-over-fear']
@@ -265,9 +264,9 @@ function renderProductPage(p, selectedVariantId, allProducts) {
 <link rel="canonical" href="${canonical}">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 ${L.headAssets()}
-${L.socialMeta({ title: `${p.cleanTitle} — Christos.Fashion`, description: desc, url: canonical, image: p.image || null, type: 'product' })}
-<meta property="product:price:amount" content="${(lo / 100).toFixed(2)}"><meta property="product:price:currency" content="USD"><meta property="product:availability" content="${inStock ? 'in stock' : 'out of stock'}"><meta property="product:brand" content="Christos.Fashion"><meta property="product:condition" content="new">
-${p.image ? `<link rel="preload" as="image" href="${esc(L.cdn(p.image, 1100))}" imagesrcset="${esc([480, 800, 1100].map(w => L.cdn(p.image, w) + ' ' + w + 'w').join(', '))}" imagesizes="(max-width: 900px) 100vw, 640px" fetchpriority="high">` : ''}
+${L.socialMeta({ title: `${p.cleanTitle} — Christos.Fashion`, description: desc, url: canonical, image: primaryImage, type: 'product' })}
+<meta property="product:price:amount" content="${((selectedVariant?.price ?? lo) / 100).toFixed(2)}"><meta property="product:price:currency" content="USD"><meta property="product:availability" content="${(selectedVariant ? selectedVariant.inStock !== false : inStock) ? 'in stock' : 'out of stock'}"><meta property="product:brand" content="Christos.Fashion"><meta property="product:condition" content="new">
+${primaryImage ? `<link rel="preload" as="image" href="${esc(L.cdn(primaryImage, 1100))}" imagesrcset="${esc([480, 800, 1100].map(w => L.cdn(primaryImage, w) + ' ' + w + 'w').join(', '))}" imagesizes="(max-width: 900px) 100vw, 640px" fetchpriority="high">` : ''}
 ${L.jsonLd(graph)}
 <script src="/js/analytics.js" defer></script>
 </head>
@@ -277,7 +276,7 @@ ${L.header('shop')}
 <section class="pdp"><div class="container">
 <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="${collectionCrumb[1]}">${esc(collectionCrumb[0])}</a><span aria-hidden="true">/</span><span aria-current="page">${esc(p.cleanTitle)}</span></nav>
 <div class="pdp-grid">
-  <div class="pdp-gallery"><div class="pdp-slides" id="pdp-slides" tabindex="0" aria-label="Product images">${slides}</div>${thumbs}</div>
+  <div class="pdp-gallery"><div class="pdp-slides" id="pdp-slides" tabindex="0" aria-label="Product images">${slides}</div>${thumbs}<p id="pdp-image-note" class="label-hint">${selectedVariant && !selectedVariant.image ? 'Representative supplier mockup; selected color may differ.' : 'Supplier product mockups.'}</p></div>
   <div class="pdp-info" id="pdp-info">
     <p class="eyebrow">${isTherapy ? 'The Therapy Collection' : esc(collectionCrumb[0])}</p>
     <h1>${esc(p.cleanTitle)}</h1>

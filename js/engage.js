@@ -104,7 +104,8 @@ function bumpBadges() {
 
 // Add a specific variant with the full celebration sequence.
 export async function addWithCelebration(product, variant, sourceEl) {
-  const item = { productId: product.id, variantId: variant.id, title: cleanTitle(product.cleanTitle || product.title), variantTitle: variant.title, price: variant.price, image: product.image, quantity: 1 };
+  if (!variant || variant.inStock === false) return;
+  const item = { productId: product.id, variantId: variant.id, title: cleanTitle(product.cleanTitle || product.title), variantTitle: variant.title, price: variant.price, image: variant.image || product.image, quantity: 1 };
   let detail = null;
   const onAdd = e => { detail = e.detail; };
   window.addEventListener('cf:cart-add', onAdd, { once: true });
@@ -306,7 +307,7 @@ function initQuiz() {
       out.innerHTML = `<div class="quiz-result-card"><img src="${r.img}" alt="${esc(r.title)} design artwork" width="160" height="160" loading="lazy"><div><p class="eyebrow">Your message</p><h3>${esc(r.title)}</h3><p class="quiz-verse">${esc(r.verse)}</p><p>${esc(r.why)}</p><a class="btn btn-primary btn-sm" href="${r.href}">Shop ${esc(r.title)} →</a></div></div>`;
       out.hidden = false;
       out.classList.remove('in'); void out.offsetWidth; out.classList.add('in');
-      window.cfTrack?.('select_content', { content_type: 'quiz', item_id: b.dataset.answer });
+      // Do not transmit faith-related quiz answers to analytics or ad platforms.
     }));
   });
 }
