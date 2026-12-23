@@ -8,6 +8,7 @@ import './site.js';
 import { Cart, FREE_SHIPPING_CENTS } from './cart.js';
 import { mountVariantSelector } from './variant-picker.js';
 import { addWithCelebration, recordView, toast } from './engage.js';
+import { cdn, esc } from './product-card.js';
 
 const product = JSON.parse(document.getElementById('product-data').textContent);
 const fmt = c => '$' + (c / 100).toFixed(2);
@@ -23,21 +24,49 @@ const optionsEl = document.getElementById('pdp-options');
 
 let current = product.variants.length === 1 ? product.variants[0] : null;
 
-function paint(variant, missing) {
-  current = variant;
-  const mainImage = document.querySelector('#pdp-slides img');
-  const thumbImage = document.querySelector('.pdp-thumb img');
-  const source = variant?.image || product.image;
-  if (source && mainImage) {
-    for (const img of [mainImage, thumbImage].filter(Boolean)) {
-      img.removeAttribute('srcset');
-      img.src = source;
-    }
-    const slider = document.getElementById('pdp-slides');
-    if (slider) slider.scrollLeft = 0;
+const slidesEl = document.getElementById('pdp-slides');
+const noteEl = document.getElementById('pdp-image-note');
+const colorGroup = product.options.find(o => /colou?r/i.test(`${o.type || ''} ${o.name || ''}`));
+const colorName = v => colorGroup?.values.find(x => v.options.includes(x.id))?.title || '';
+// What the server already painted, so the first paint never refetches images.
+let shownKey = Array.from(slidesEl?.querySelectorAll('img') || []).map(i => i.dataset.src || i.getAttribute('src')).join('|');
+
+function imgHtml(src, widths, sizes, extra) {
+  const url = cdn(src, widths[widths.length - 1]);
+  const set = url === src ? '' : ` srcset="${esc(widths.map(w => `${cdn(src, w)} ${w}w`).join(', '))}" sizes="${sizes}" data-src="${esc(src)}" onerror="this.onerror=null;this.removeAttribute('srcset');this.src=this.dataset.src"`;
+  return `<img src="${esc(url)}"${set} ${extra} decoding="async">`;
+}
+
+// Shows the images that belong to `variant`. The whole gallery is swapped, so
+// no slide or thumbnail is ever left showing a different color.
+function showGallery(variant) {
+  if (!slidesEl) return;
+  const own = variant && variant.gallery >= 0 ? product.galleries[variant.gallery] : null;
+  const list = (own || product.images || []).slice(0, 6);
+  const color = variant ? colorName(variant) : '';
+  if (noteEl) {
+    noteEl.textContent = variant && !own ? `No supplier mockup for ${color || 'this option'} yet. The image shows the design on another color.`
+      : !variant && colorGroup && colorGroup.values.length > 1 ? 'Supplier product mockups. Choose a color to see it.'
+      : 'Supplier product mockups.';
   }
-  const imageNote = document.getElementById('pdp-image-note');
-  if (imageNote) imageNote.textContent = variant && !variant.image ? 'Representative supplier mockup; selected color may differ.' : 'Supplier product mockups; other views may show different colors.';
+  const key = list.join('|');
+  if (!list.length || key === shownKey) return;
+  shownKey = key;
+  const name = product.cleanTitle + (own && color ? ` in ${color}` : '');
+  slidesEl.innerHTML = list.map((src, i) => `<figure class="pdp-slide">${imgHtml(src, [480, 800, 1100], '(max-width: 900px) 100vw, 640px', `alt="${esc(name)}${i ? ` — view ${i + 1}` : ''}" width="800" height="800"${i ? ' loading="lazy"' : ''}`)}</figure>`).join('');
+  slidesEl.scrollLeft = 0;
+  document.querySelectorAll('.pdp-thumbs, .pdp-dots').forEach(el => el.remove());
+  if (list.length > 1) {
+    slidesEl.insertAdjacentHTML('afterend', `<div class="pdp-thumbs">${list.map((src, i) => `<button class="pdp-thumb${i ? '' : ' active'}" type="button" data-slide="${i}" aria-label="Show image ${i + 1}">${imgHtml(src, [160], '76px', 'alt="" width="76" height="76" loading="lazy"')}</button>`).join('')}</div><div class="pdp-dots" aria-hidden="true">${list.map((_, i) => `<span class="${i ? '' : 'active'}"></span>`).join('')}</div>`);
+  }
+}
+
+// The server may have rendered a hint about a stale ?variant= link; the first
+// paint keeps it.
+let painted = false;
+function paint(variant, missing, shown) {
+  current = variant;
+  showGallery(shown);
   if (variant) {
     priceEl.textContent = fmt(variant.price);
     if (stickyPrice) stickyPrice.textContent = fmt(variant.price);
@@ -48,7 +77,7 @@ function paint(variant, missing) {
       addBtn.disabled = false; addBtn.textContent = 'Add to bag — ' + fmt(variant.price);
       hintEl.textContent = '';
     }
-    if (stickyBtn) stickyBtn.textContent = 'Add to bag';
+    if (stickyBtn) { stickyBtn.disabled = variant.inStock === false; stickyBtn.textContent = stickyBtn.disabled ? 'Out of stock' : 'Add to bag'; }
     const url = new URL(location.href);
     url.searchParams.set('variant', variant.id);
     history.replaceState(null, '', url);
@@ -56,14 +85,15 @@ function paint(variant, missing) {
     priceEl.textContent = lo === hi ? fmt(lo) : 'From ' + fmt(lo);
     addBtn.disabled = false;
     addBtn.textContent = missing && missing.length ? 'Select ' + missing.join(' & ') : 'Select options';
-    hintEl.textContent = '';
-    if (stickyBtn) stickyBtn.textContent = 'Choose options';
+    if (painted) hintEl.textContent = '';
+    if (stickyBtn) { stickyBtn.disabled = false; stickyBtn.textContent = 'Choose options'; }
   }
   paintMeter();
+  painted = true;
 }
 
 const selector = optionsEl ? mountVariantSelector(optionsEl, product, paint, window.__cfSelectedVariant) : null;
-if (!selector) paint(current, []);
+if (!selector) paint(current, [], current);
 
 function nudgeMissing() {
   const miss = selector ? selector.missing() : [];
@@ -97,21 +127,19 @@ function paintMeter() {
 }
 window.addEventListener('cf:cart-change', paintMeter);
 
-// Gallery: thumbs ⇄ scroll-snap slides ⇄ dots
-const slides = document.getElementById('pdp-slides');
-const thumbs = Array.from(document.querySelectorAll('.pdp-thumb'));
-const dots = Array.from(document.querySelectorAll('.pdp-dots span'));
-thumbs.forEach(t => t.addEventListener('click', () => {
-  const i = Number(t.dataset.slide);
-  slides.scrollTo({ left: slides.clientWidth * i, behavior: 'smooth' });
-}));
+// Gallery: thumbs ⇄ scroll-snap slides ⇄ dots. Delegated, because the slides
+// are rebuilt whenever the chosen color changes.
+document.querySelector('.pdp-gallery')?.addEventListener('click', e => {
+  const t = e.target.closest('.pdp-thumb');
+  if (t) slidesEl.scrollTo({ left: slidesEl.clientWidth * Number(t.dataset.slide), behavior: 'smooth' });
+});
 let st = null;
-slides?.addEventListener('scroll', () => {
+slidesEl?.addEventListener('scroll', () => {
   clearTimeout(st);
   st = setTimeout(() => {
-    const i = Math.round(slides.scrollLeft / slides.clientWidth);
-    thumbs.forEach((t, k) => t.classList.toggle('active', k === i));
-    dots.forEach((d, k) => d.classList.toggle('active', k === i));
+    const i = Math.round(slidesEl.scrollLeft / slidesEl.clientWidth);
+    document.querySelectorAll('.pdp-thumb').forEach((t, k) => t.classList.toggle('active', k === i));
+    document.querySelectorAll('.pdp-dots span').forEach((d, k) => d.classList.toggle('active', k === i));
   }, 60);
 }, { passive: true });
 
@@ -139,5 +167,7 @@ document.getElementById('pdp-share')?.addEventListener('click', async () => {
 
 recordView(product);
 
-const viewItem = () => window.cfTrack?.('view_item', { currency: 'USD', value: lo / 100, items: [{ item_id: product.id, item_name: product.cleanTitle, item_category: product.category, price: lo / 100, quantity: 1 }] });
+// Report the price the page actually opened with, including ?variant= landings.
+const seen = current ? { price: current.price / 100, item_variant: current.title } : { price: lo / 100 };
+const viewItem = () => window.cfTrack?.('view_item', { currency: 'USD', value: seen.price, items: [{ item_id: product.id, item_name: product.cleanTitle, item_category: product.category, quantity: 1, ...seen }] });
 if (window.cfTrack) viewItem(); else window.addEventListener('cf-analytics-ready', viewItem, { once: true });

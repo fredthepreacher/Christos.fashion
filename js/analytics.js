@@ -162,7 +162,7 @@
       order_id: p.transaction_id || '',
     }],
     generate_lead: p => ['Lead', {
-      content_name: p.content_name || 'Newsletter',
+      content_name: p.content_name || 'Group order inquiry',
       value: num(p.value),
       currency: p.currency || 'USD',
     }],

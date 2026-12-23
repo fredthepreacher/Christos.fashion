@@ -15,16 +15,22 @@ import { cdn } from './product-card.js';
 const CART_KEY = 'cf_cart_v1';
 export const FREE_SHIPPING_CENTS = 5000;
 export const FLAT_SHIPPING_CENTS = 599;
+// Most of one variant per order. The server rejects more, so the bag must not
+// promise it. Bigger orders go through the group quote form.
+export const MAX_QTY = 10;
 
 function loadCart() {
-  try { const v = JSON.parse(localStorage.getItem(CART_KEY)); return Array.isArray(v) ? v : []; }
+  try {
+    const v = JSON.parse(localStorage.getItem(CART_KEY));
+    return Array.isArray(v) ? v.map(i => ({ ...i, quantity: Math.min(MAX_QTY, i.quantity) })) : [];
+  }
   catch { return []; }
 }
 function saveCart(items) {
   try { localStorage.setItem(CART_KEY, JSON.stringify(items)); } catch { /* storage full or blocked */ }
 }
 function subtotalOf(items) { return items.reduce((n, i) => n + i.price * i.quantity, 0); }
-function gaItems(items) {
+export function gaItems(items) {
   return items.map(i => ({ item_id: i.productId, item_name: i.title, item_variant: i.variantTitle, price: i.price / 100, quantity: i.quantity }));
 }
 
@@ -38,7 +44,7 @@ export const Cart = {
     const before = subtotalOf(items);
     const qty = item.quantity ?? 1;
     const idx = items.findIndex(i => i.productId === item.productId && i.variantId === item.variantId);
-    if (idx >= 0) items[idx].quantity += qty;
+    if (idx >= 0) items[idx].quantity = Math.min(MAX_QTY, items[idx].quantity + qty);
     else items.push({ ...item, quantity: qty });
     saveCart(items);
     const after = subtotalOf(items);
@@ -57,7 +63,7 @@ export const Cart = {
   },
 
   updateQty(productId, variantId, qty) {
-    const items = loadCart().map(i => (i.productId === productId && i.variantId === variantId ? { ...i, quantity: Math.max(0, Math.min(99, qty)) } : i)).filter(i => i.quantity > 0);
+    const items = loadCart().map(i => (i.productId === productId && i.variantId === variantId ? { ...i, quantity: Math.max(0, Math.min(MAX_QTY, qty)) } : i)).filter(i => i.quantity > 0);
     saveCart(items);
     CartUI.sync();
   },
@@ -109,10 +115,6 @@ export const CartUI = {
     document.getElementById('cart-close').addEventListener('click', () => CartUI.close());
     document.getElementById('cart-overlay').addEventListener('click', () => CartUI.close());
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('cart-drawer')?.classList.contains('open')) CartUI.close(); });
-    document.querySelector('.cart-checkout-btn')?.addEventListener('click', () => {
-      const items = Cart.items();
-      window.cfTrack?.('begin_checkout', { currency: 'USD', value: Cart.subtotalCents() / 100, items: gaItems(items) });
-    });
     document.querySelectorAll('[data-cart-toggle]').forEach(btn => btn.addEventListener('click', () => CartUI.toggle()));
     // Keep tabs in sync when the cart changes in another tab.
     window.addEventListener('storage', e => { if (e.key === CART_KEY) CartUI.sync(); });
@@ -181,10 +183,11 @@ export const CartUI = {
             <div class="cart-qty-control">
               <button class="cart-qty-btn" type="button" data-action="dec" aria-label="Decrease quantity of ${esc(item.title)}">−</button>
               <span class="cart-qty-value" aria-live="polite">${item.quantity}</span>
-              <button class="cart-qty-btn" type="button" data-action="inc" aria-label="Increase quantity of ${esc(item.title)}">+</button>
+              <button class="cart-qty-btn" type="button" data-action="inc" aria-label="Increase quantity of ${esc(item.title)}"${item.quantity >= MAX_QTY ? ' disabled' : ''}>+</button>
             </div>
             <span class="cart-item-price">${formatPrice(item.price * item.quantity)}</span>
           </div>
+          ${item.quantity >= MAX_QTY ? `<p class="cart-item-variant">Limit ${MAX_QTY} each. <a href="/contact.html?topic=wholesale">Ordering for a group?</a></p>` : ''}
         </div>
         <button class="cart-remove-btn" type="button" aria-label="Remove ${esc(item.title)}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -208,7 +211,7 @@ export const CartUI = {
       if (sub) sub.textContent = formatPrice(subtotal);
       const note = document.getElementById('cart-shipping-note');
       if (note) note.textContent = subtotal >= FREE_SHIPPING_CENTS
-        ? 'Shipping: FREE (US). Taxes, if any, calculated at checkout.'
+        ? 'Shipping: FREE (US).'
         : `Shipping: ${formatPrice(FLAT_SHIPPING_CENTS)} flat (US) — free at ${formatPrice(FREE_SHIPPING_CENTS)}.`;
     }
     renderUpsell(items, subtotal);
@@ -238,8 +241,8 @@ function renderUpsell(items, subtotal) {
   const gap = FREE_SHIPPING_CENTS - subtotal;
   getCatalog().then(products => {
     const inBag = new Set(items.map(i => i.productId));
-    const pool = products.filter(p => !inBag.has(p.id) && p.variants && p.variants.length)
-      .map(p => ({ p, lo: Math.min(...p.variants.map(v => v.price)) }));
+    const pool = products.filter(p => !inBag.has(p.id) && p.variants && p.variants.some(v => v.inStock !== false))
+      .map(p => ({ p, lo: Math.min(...p.variants.filter(v => v.inStock !== false).map(v => v.price)) }));
     if (!pool.length) { box.hidden = true; return; }
     const closers = pool.filter(x => x.lo >= gap).sort((a, b) => a.lo - b.lo);
     const pick = closers[0] || pool.sort((a, b) => b.lo - a.lo)[0];

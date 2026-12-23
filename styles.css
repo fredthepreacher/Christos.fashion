@@ -3843,8 +3843,8 @@ blockquote, .scripture { font-family: var(--font-display); font-style: italic; }
 .pdp-meaning blockquote { font-size: 1.5rem; color: var(--cream); margin: 12px 0 6px; }
 .pdp-meaning cite { font-family: var(--font-brand); font-style: normal; font-size: 11.5px; letter-spacing: .2em; color: var(--gold-mid); }
 .pdp-meaning p { color: var(--cream-60); margin-top: 14px; }
-.pdp-sticky { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 995; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 20px; background: rgba(18,16,14,.94); border: 1px solid var(--border-gold); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 18px 40px -12px rgba(0,0,0,.8); transform: translateY(160%); transition: transform .5s var(--ease-out-expo); }
-.pdp-sticky.show { transform: none; }
+.pdp-sticky { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 995; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 20px; background: rgba(18,16,14,.94); border: 1px solid var(--border-gold); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 18px 40px -12px rgba(0,0,0,.8); transform: translateY(160%); visibility: hidden; transition: transform .5s var(--ease-out-expo), visibility 0s .5s; }
+.pdp-sticky.show { transform: none; visibility: visible; transition: transform .5s var(--ease-out-expo), visibility 0s; }
 .pdp-sticky-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pdp-sticky-title small { display: block; color: var(--gold-light); font-weight: 700; }
 .pdp-sticky .btn { flex: none; }
@@ -3975,3 +3975,13 @@ blockquote, .scripture { font-family: var(--font-display); font-style: italic; }
 .next-steps li::before { content: ''; position: absolute; left: -6px; top: 3px; width: 11px; height: 11px; border-radius: 50%; background: var(--grad-gold-btn); }
 .next-steps strong { display: block; font-size: 13px; color: var(--gold-light); letter-spacing: .02em; }
 .next-steps span { font-size: 14px; color: var(--cream-60); }
+.next-steps[hidden], .success-icon[hidden] { display: none; }
+
+/* Relaunch: sold-out options, gallery note, checkout */
+.variant-btn.is-soldout { opacity: .62; text-decoration: line-through; border-style: dashed; }
+.variant-btn.is-soldout.selected { opacity: 1; }
+#pdp-image-note { font-size: .8rem; margin-top: 10px; color: var(--cream-60); }
+@media (max-width: 900px) { #pdp-image-note { padding-inline: 20px; } }
+.cart-qty-btn:disabled { opacity: .35; cursor: not-allowed; }
+/* The bag has its own total and shipping meter, so the toast steps aside. */
+body:has(.cart-drawer.open) .toast-wrap { display: none; }

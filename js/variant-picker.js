@@ -15,6 +15,8 @@
 //     disabled instead of failing at Add to Cart.
 //   • Add to Cart stays disabled until every group is chosen, then maps
 //     the exact combination to its Printify variant ID.
+//   • Sold-out combinations stay visible but are marked, and the gallery can
+//     follow the color before a size is chosen (third onChange argument).
 // ============================================================
 
 export function mountVariantSelector(container, product, onChange, initialVariantId) {
@@ -44,6 +46,7 @@ export function mountVariantSelector(container, product, onChange, initialVarian
       btn.className = 'variant-btn';
       btn.dataset.group = g.name;
       btn.dataset.valueId = val.id;
+      btn.dataset.label = val.title;
       btn.setAttribute('aria-pressed', 'false');
       if (val.colors && val.colors.length) {
         btn.innerHTML = '<span class="variant-swatch" style="background:' + esc(val.colors[0]) + '"></span><span class="variant-btn-label">' + esc(val.title) + '</span>';
@@ -73,6 +76,16 @@ export function mountVariantSelector(container, product, onChange, initialVarian
       return Object.keys(selected).every(function (gName) { return v.options.indexOf(selected[gName]) !== -1; });
     }) || null;
   }
+  // The best variant to picture right now: the exact match, or any size of the
+  // color chosen so far. Null until a color is known.
+  function preview() {
+    var hit = exact();
+    if (hit) return hit;
+    var color = groups.find(function (g) { return groupRank(g) === 0; });
+    if (!color || !(color.name in selected)) return null;
+    var same = product.variants.filter(function (v) { return v.options.indexOf(selected[color.name]) !== -1; });
+    return same.find(function (v) { return v.image; }) || same[0] || null;
+  }
   function missing() {
     return groups.filter(function (g) { return !(g.name in selected); }).map(function (g) { return singular(g.name).toLowerCase(); });
   }
@@ -82,6 +95,10 @@ export function mountVariantSelector(container, product, onChange, initialVarian
       var possible = product.variants.some(function (v) { return v.options.indexOf(valId) !== -1 && matches(v, gName); });
       var on = selected[gName] === valId;
       btn.disabled = !possible;
+      // Sold out = every variant this button could lead to is unavailable.
+      var soldOut = possible && !product.variants.some(function (v) { return v.inStock !== false && v.options.indexOf(valId) !== -1 && matches(v, gName); });
+      btn.classList.toggle('is-soldout', soldOut);
+      if (soldOut) btn.setAttribute('aria-label', (btn.dataset.label || '') + ', sold out'); else btn.removeAttribute('aria-label');
       btn.classList.toggle('selected', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -90,7 +107,7 @@ export function mountVariantSelector(container, product, onChange, initialVarian
       var val = g.values.find(function (v) { return v.id === selected[g.name]; });
       choiceEl.textContent = val ? val.title : '';
     });
-    if (onChange) onChange(exact(), missing());
+    if (onChange) onChange(exact(), missing(), preview());
   }
   refresh();
   return { variant: exact, missing: missing, refresh: refresh };
@@ -98,7 +115,10 @@ export function mountVariantSelector(container, product, onChange, initialVarian
 
 var pickerEl = null;
 
+var lastFocus = null;
+
 export function openVariantPicker(product, onAdd) {
+  lastFocus = document.activeElement;
   if (!pickerEl) buildDOM();
   var titleEl = pickerEl.querySelector('.variant-modal-title');
   var priceEl = pickerEl.querySelector('.variant-modal-price');
@@ -109,14 +129,18 @@ export function openVariantPicker(product, onAdd) {
   var linkEl = pickerEl.querySelector('.variant-modal-link');
 
   titleEl.textContent = String(product.title || '').split(' | ')[0].trim();
-  if (imgEl) { if (product.image) { imgEl.src = product.image; imgEl.hidden = false; } else imgEl.hidden = true; }
   if (linkEl) linkEl.href = product.productUrl || '/shop.html';
   groupsEl.scrollTop = 0;
 
   var prices = product.variants.map(function (v) { return v.price; });
   var lo = Math.min.apply(null, prices), hi = Math.max.apply(null, prices);
 
-  var sel = mountVariantSelector(groupsEl, product, function (variant, miss) {
+  var sel = mountVariantSelector(groupsEl, product, function (variant, miss, shown) {
+    if (imgEl) {
+      var src = (shown && shown.image) || product.image;
+      if (src) { imgEl.src = src; imgEl.hidden = false; } else imgEl.hidden = true;
+      imgEl.alt = shown && shown.image ? titleEl.textContent + ' in the selected color' : '';
+    }
     if (variant) {
       priceEl.textContent = fmt(variant.price);
       if (variant.inStock === false) {
@@ -148,6 +172,7 @@ export function openVariantPicker(product, onAdd) {
 export function closeVariantPicker() {
   if (pickerEl) pickerEl.classList.remove('open');
   document.body.style.overflow = '';
+  if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
 }
 
 function buildDOM() {

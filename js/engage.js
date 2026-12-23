@@ -104,7 +104,7 @@ function bumpBadges() {
 
 // Add a specific variant with the full celebration sequence.
 export async function addWithCelebration(product, variant, sourceEl) {
-  if (!variant || variant.inStock === false) return;
+  if (!variant || variant.inStock === false) { toast('That option is sold out right now.'); return; }
   const item = { productId: product.id, variantId: variant.id, title: cleanTitle(product.cleanTitle || product.title), variantTitle: variant.title, price: variant.price, image: variant.image || product.image, quantity: 1 };
   let detail = null;
   const onAdd = e => { detail = e.detail; };
@@ -365,6 +365,33 @@ document.addEventListener('keydown', e => {
 });
 
 // ── Measurement hooks (GA4-only events; nothing fires without consent) ──
+function cardItem(card) {
+  return { item_id: card.dataset.productId, item_name: card.querySelector('.product-name')?.textContent.trim(), item_category: card.dataset.category, price: Number(card.dataset.price || 0) / 100 };
+}
+// view_item_list once per list, when a shopper actually scrolls to it.
+function initListViews() {
+  if (!('IntersectionObserver' in window)) return;
+  const seen = new Set();
+  const send = grid => {
+    const cards = Array.from(grid.querySelectorAll('.product-card'));
+    if (!cards.length || seen.has(grid)) return;
+    seen.add(grid); io.unobserve(grid);
+    window.cfTrack?.('view_item_list', { item_list_name: grid.dataset.listName || 'Grid', items: cards.map((c, index) => ({ ...cardItem(c), index })) });
+  };
+  const io = new IntersectionObserver(entries => entries.forEach(e => {
+    // Home grids start with fallback cards and are filled in later.
+    if (e.isIntersecting && e.target.getAttribute('aria-busy') !== 'true') send(e.target);
+  }), { threshold: 0.1 });
+  document.querySelectorAll('.product-grid').forEach(grid => {
+    io.observe(grid);
+    new MutationObserver(() => { if (!seen.has(grid)) { io.unobserve(grid); io.observe(grid); } }).observe(grid, { attributes: true, attributeFilter: ['aria-busy'] });
+  });
+}
+document.addEventListener('click', e => {
+  const link = e.target.closest('.product-card-main-link');
+  const card = link && link.closest('.product-card');
+  if (card) window.cfTrack?.('select_item', { item_list_name: card.closest('[data-list-name]')?.dataset.listName || 'Grid', items: [cardItem(card)] });
+});
 document.addEventListener('click', e => {
   const cta = e.target.closest('[data-track]');
   if (cta) window.cfTrack?.('select_promotion', { promotion_name: cta.dataset.track, creative_slot: cta.dataset.trackSlot || location.pathname });
@@ -380,6 +407,7 @@ function boot() {
   initQuiz();
   initScrollProgress();
   initDropdown();
+  initListViews();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

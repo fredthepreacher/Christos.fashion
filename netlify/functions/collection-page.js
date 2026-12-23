@@ -1,5 +1,6 @@
 const { fetchCatalog } = require('../lib/catalog');
 const L = require('../lib/layout');
+const { isPreview } = require('../lib/runtime');
 const { MEANINGS, meaningFor } = require('../lib/meanings');
 
 // Server-rendered collection pages. Also serves /shop.html (slug "all"), so
@@ -68,6 +69,12 @@ const FILTERS = [
 ];
 
 exports.handler = async (event) => {
+  const page = await handle(event);
+  if (isPreview(event) && page.headers) page.headers['X-Robots-Tag'] = 'noindex, nofollow';
+  return page;
+};
+
+async function handle(event) {
   if (event.httpMethod !== 'GET' && event.httpMethod !== 'HEAD') return { statusCode: 405, body: 'Method not allowed' };
   // The /collections/* rewrite does not reliably populate the slug query
   // parameter, so fall back to the path. /shop.html and /shop map to "all".
@@ -75,7 +82,9 @@ exports.handler = async (event) => {
   const path = event.path || (event.rawUrl ? new URL(event.rawUrl).pathname : '');
   const pMatch = path.match(/\/collections\/([^?]+?)\/?$/);
   const isShopPath = /^\/shop(\.html)?\/?$/.test(path);
-  let slug = decodeURIComponent(isShopPath ? 'all' : (pMatch ? pMatch[1] : qSlug)).replace(/^\/+|\/+$/g, '') || 'all';
+  let requested = isShopPath ? 'all' : (pMatch ? pMatch[1] : qSlug);
+  try { requested = decodeURIComponent(requested); } catch { /* malformed escape: falls through to the 404 below */ }
+  let slug = requested.replace(/^\/+|\/+$/g, '') || 'all';
 
   // /collections/all duplicated /shop.html — consolidate on /shop.html.
   if (slug === 'all' && pMatch) {
@@ -93,7 +102,7 @@ exports.handler = async (event) => {
     console.error('collection-page error:', err.message);
     return response(503, simplePage('Temporarily unavailable', 'One Moment', 'We couldn’t load <em>the collection.</em>', 'Please try again shortly.'), 'noindex, nofollow');
   }
-};
+}
 
 const esc = L.esc;
 const money = L.money;

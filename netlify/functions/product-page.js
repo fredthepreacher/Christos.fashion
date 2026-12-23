@@ -1,6 +1,7 @@
-const { fetchCatalog, findProduct, stripHtml } = require('../lib/catalog');
+const { fetchCatalog, findProduct, publicProduct, stripHtml } = require('../lib/catalog');
 const L = require('../lib/layout');
 const { meaningFor } = require('../lib/meanings');
+const { isPreview } = require('../lib/runtime');
 
 // Resolve the slug from the query string OR the request path.
 //
@@ -11,13 +12,21 @@ const { meaningFor } = require('../lib/meanings');
 // regardless of how the rewrite behaves.
 function resolveSlug(event, prefix) {
   const q = event.queryStringParameters && event.queryStringParameters.slug;
-  if (q) return decodeURIComponent(q);
+  if (q) return safeDecode(q);
   const path = event.path || (event.rawUrl ? new URL(event.rawUrl).pathname : '');
   const m = path.match(new RegExp('/' + prefix + '/([^?]+?)/?$'));
-  return m ? decodeURIComponent(m[1]) : '';
+  return m ? safeDecode(m[1]) : '';
 }
+// A malformed escape (/products/%ZZ) is a bad link, not a server error.
+function safeDecode(v) { try { return decodeURIComponent(v); } catch { return String(v); } }
 
 exports.handler = async (event) => {
+  const page = await handle(event);
+  if (isPreview(event) && page.headers) page.headers['X-Robots-Tag'] = 'noindex, nofollow';
+  return page;
+};
+
+async function handle(event) {
   if (event.httpMethod !== 'GET' && event.httpMethod !== 'HEAD') {
     return { statusCode: 405, headers: { Allow: 'GET, HEAD' }, body: 'Method not allowed' };
   }
@@ -40,13 +49,15 @@ exports.handler = async (event) => {
       return { statusCode: 301, headers: { Location: loc, 'Cache-Control': 'public, max-age=3600' }, body: '' };
     }
 
-    const variantId = Number(variantQ || 0);
+    // -1 marks a ?variant= that is not a number, so the page can say the
+    // option is gone instead of silently showing something else.
+    const variantId = variantQ ? (Number(variantQ) || -1) : 0;
     return htmlResponse(200, renderProductPage(product, variantId, products), 'index, follow, max-image-preview:large, max-snippet:-1');
   } catch (err) {
     console.error('product-page error:', err.message);
     return htmlResponse(503, errorPage(), 'noindex, nofollow');
   }
-};
+}
 
 const esc = L.esc;
 const money = L.money;
@@ -60,9 +71,13 @@ function cleanDescription(text) {
 function descriptionParts(html) {
   const text = String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>|<\/li>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
   const lines = text.split('\n').map(s => s.trim()).filter(Boolean);
-  const bullets = lines.filter(l => /^[-•·]/.test(l)).map(l => l.replace(/^[-•·]\s*/, ''));
-  const paras = lines.filter(l => !/^[-•·]/.test(l) && !/^product features:?$/i.test(l) && !/^care instructions:?$/i.test(l));
-  return { paras: paras.slice(0, 4), bullets: bullets.slice(0, 10) };
+  const bullet = l => /^[-•·]/.test(l);
+  const strip = l => l.replace(/^[-•·]\s*/, '');
+  const careAt = lines.findIndex(l => /^care instructions:?$/i.test(l));
+  const main = careAt === -1 ? lines : lines.slice(0, careAt);
+  const care = careAt === -1 ? [] : lines.slice(careAt + 1).filter(bullet).map(strip);
+  const paras = main.filter(l => !bullet(l) && !/^product features:?$/i.test(l));
+  return { paras: paras.slice(0, 4), bullets: main.filter(bullet).map(strip).slice(0, 10), care };
 }
 function productStory(title) {
   const t = String(title || '').toLowerCase();
@@ -98,7 +113,7 @@ function variantAttr(product, variant, kind) {
 // come from the live Printify catalog; shipping and returns answers mirror
 // shipping.html and returns.html so the site never contradicts itself. No
 // ratings, review counts, stock numbers or delivery promises are fabricated.
-function buildProductFaq(p, { colors, sizes, lo, hi, meaning }) {
+function buildProductFaq(p, { colors, sizes, lo, hi, meaning, care = [] }) {
   const t = p.cleanTitle;
   const isHat = p.category === 'hats';
   const list = arr => arr.length > 1 ? arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1] : (arr[0] || '');
@@ -116,7 +131,10 @@ function buildProductFaq(p, { colors, sizes, lo, hi, meaning }) {
   pairs.push([`How much does the ${t} cost?`, lo === hi
     ? `The ${t} is ${money(lo)}. Prices come from the live catalog and are verified server-side at checkout, so you’re charged exactly what’s shown.`
     : `The ${t} starts at ${money(lo)} and goes up to ${money(hi)} depending on size and color. Prices are verified server-side at checkout.`]);
-  pairs.push([`How should I wash the ${t}?`, isHat
+  // The supplier's own care label wins. General advice is only a fallback.
+  pairs.push([`How should I wash the ${t}?`, care.length
+    ? `Care instructions from our print partner: ${care.join('; ')}.${isHat ? ' Reshape a washed cap by hand and let it air dry.' : ' Washing inside out helps protect the print.'}`
+    : isHat
     ? `Spot clean the ${t} with cool water and a mild detergent, then let it air dry. Skip the washing machine and dryer, which can distort a structured cap.`
     : `Machine wash the ${t} cold and inside out with like colors, then tumble dry low. Don’t iron directly on the print — washing inside out keeps the design sharp.`]);
   pairs.push([`How long does the ${t} take to arrive?`, `It’s printed to order: production usually takes 2–7 business days and US transit another 3–5 business days, so most orders arrive in about 5–12 business days. Shipping is free on US orders of $50 or more and a flat $5.99 below that.`]);
@@ -209,10 +227,17 @@ function renderProductPage(p, selectedVariantId, allProducts) {
   const meaning = meaningFor(p.slug);
   const kind = p.category === 'hats' ? 'Christian Hat' : 'Christian T-Shirt';
   const title = `${p.cleanTitle} — ${kind} | Christos.Fashion`;
-  const faqPairs = buildProductFaq(p, { colors, sizes, lo, hi, meaning });
   const parts = descriptionParts(p.description);
+  const faqPairs = buildProductFaq(p, { colors, sizes, lo, hi, meaning, care: parts.care });
   const imageList = (selectedVariant?.images?.length ? selectedVariant.images : p.images && p.images.length ? p.images : [p.image]).filter(Boolean);
   const primaryImage = imageList[0] || null;
+  const soldOut = selectedVariant ? selectedVariant.inStock === false : !inStock;
+  const selectedColor = selectedVariant ? variantAttr(p, selectedVariant, 'color') : null;
+  const imageNote = !selectedVariant ? (colors.length > 1 ? 'Supplier product mockups. Choose a color to see it.' : 'Supplier product mockups.')
+    : selectedVariant.image ? 'Supplier product mockups.'
+    : `No supplier mockup for ${selectedColor || 'this option'} yet. The image shows the design on another color.`;
+  const hint = selectedVariantId && !selectedVariant ? 'That option is no longer offered. Please choose from the current options.'
+    : selectedVariant && soldOut ? 'This combination is currently unavailable — try another.' : '';
   const isTherapy = p.collections.includes('therapy');
   const collectionCrumb = isTherapy ? ['The Therapy Collection', '/collections/therapy']
     : p.collections.includes('faith-over-fear') ? ['Faith Over Fear', '/collections/faith-over-fear']
@@ -240,7 +265,7 @@ function renderProductPage(p, selectedVariantId, allProducts) {
     },
   ];
 
-  const slides = imageList.slice(0, 6).map((src, i) => `<figure class="pdp-slide"><img ${L.imgAttrs(src, [480, 800, 1100], '(max-width: 900px) 100vw, 640px')} alt="${esc(p.cleanTitle)}${i ? ` — view ${i + 1}` : ` — ${kind.toLowerCase()} by Christos.Fashion`}" width="800" height="800" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></figure>`).join('');
+  const slides = imageList.slice(0, 6).map((src, i) => `<figure class="pdp-slide"><img ${L.imgAttrs(src, [480, 800, 1100], '(max-width: 900px) 100vw, 640px')} alt="${esc(p.cleanTitle)}${selectedColor && selectedVariant.image ? ` in ${esc(selectedColor)}` : ''}${i ? ` — view ${i + 1}` : ` — ${kind.toLowerCase()} by Christos.Fashion`}" width="800" height="800" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></figure>`).join('');
   const thumbs = imageList.length > 1 ? `<div class="pdp-thumbs">${imageList.slice(0, 6).map((src, i) => `<button class="pdp-thumb${i === 0 ? ' active' : ''}" type="button" data-slide="${i}" aria-label="Show image ${i + 1}"><img ${L.imgAttrs(src, [160], '76px')} alt="" width="76" height="76" loading="lazy" decoding="async"></button>`).join('')}</div><div class="pdp-dots" aria-hidden="true">${imageList.slice(0, 6).map((_, i) => `<span class="${i === 0 ? 'active' : ''}"></span>`).join('')}</div>` : '';
 
   const faqHtml = `<section class="section section-tight" id="product-faq" aria-labelledby="product-faq-heading"><div class="container container-narrow"><div class="section-header" style="text-align:center;margin-bottom:32px"><p class="eyebrow">Before You Buy</p><h2 id="product-faq-heading" class="h-display" style="margin-inline:auto">Questions, <em>answered.</em></h2></div><div class="faq-list" role="list">${faqPairs.map(([q, a]) => `<div class="faq-item" role="listitem"><button class="faq-q" aria-expanded="false"><span>${esc(q)}</span><svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button><div class="faq-a"><div class="faq-a-inner">${esc(a)}</div></div></div>`).join('')}</div></div></section>`;
@@ -253,7 +278,7 @@ function renderProductPage(p, selectedVariantId, allProducts) {
 
   const detailsList = parts.bullets.length ? `<ul>${parts.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : '';
   const sizeLine = sizes.length ? (sizes.length === 1 ? esc(sizes[0]) : `${esc(sizes[0])}–${esc(sizes[sizes.length - 1])}`) : '';
-  const btnLabel = selectedVariant ? `Add to bag — ${money(selectedVariant.price)}` : (p.variants.length === 1 ? `Add to bag — ${money(lo)}` : (inStock ? 'Select options' : 'Currently unavailable'));
+  const btnLabel = selectedVariant && soldOut ? 'Out of stock' : selectedVariant ? `Add to bag — ${money(selectedVariant.price)}` : (p.variants.length === 1 ? `Add to bag — ${money(lo)}` : (inStock ? 'Select options' : 'Currently unavailable'));
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -276,16 +301,16 @@ ${L.header('shop')}
 <section class="pdp"><div class="container">
 <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="${collectionCrumb[1]}">${esc(collectionCrumb[0])}</a><span aria-hidden="true">/</span><span aria-current="page">${esc(p.cleanTitle)}</span></nav>
 <div class="pdp-grid">
-  <div class="pdp-gallery"><div class="pdp-slides" id="pdp-slides" tabindex="0" aria-label="Product images">${slides}</div>${thumbs}<p id="pdp-image-note" class="label-hint">${selectedVariant && !selectedVariant.image ? 'Representative supplier mockup; selected color may differ.' : 'Supplier product mockups.'}</p></div>
+  <div class="pdp-gallery"><div class="pdp-slides" id="pdp-slides" tabindex="0" aria-label="Product images">${slides}</div>${thumbs}<p id="pdp-image-note" class="label-hint">${esc(imageNote)}</p></div>
   <div class="pdp-info" id="pdp-info">
     <p class="eyebrow">${isTherapy ? 'The Therapy Collection' : esc(collectionCrumb[0])}</p>
     <h1>${esc(p.cleanTitle)}</h1>
     <div class="pdp-price-row"><span class="pdp-price" id="pdp-price">${selectedVariant ? money(selectedVariant.price) : (lo === hi ? money(lo) : `From ${money(lo)}`)}</span><span class="pdp-chip">Free US shipping $50+</span></div>
     <p class="pdp-lede">${esc(productStory(p.cleanTitle))}</p>
     ${p.variants.length > 1 ? '<div class="pdp-options" id="pdp-options" aria-label="Choose options"></div>' : ''}
-    <p class="pdp-hint" id="pdp-hint" role="status" aria-live="polite"></p>
+    <p class="pdp-hint" id="pdp-hint" role="status" aria-live="polite">${esc(hint)}</p>
     <div class="pdp-cta" id="pdp-cta">
-      <button id="product-add" class="btn btn-primary btn-lg btn-shine" type="button" ${inStock ? '' : 'disabled'}>${esc(btnLabel)}</button>
+      <button id="product-add" class="btn btn-primary btn-lg btn-shine" type="button" ${soldOut ? 'disabled' : ''}>${esc(btnLabel)}</button>
       <button class="pdp-save" type="button" data-save="${esc(p.id)}" data-save-title="${esc(p.cleanTitle)}" data-save-url="${esc(p.productUrl)}" data-save-img="${esc(p.image || '')}" data-save-price="${lo}" aria-pressed="false" aria-label="Save ${esc(p.cleanTitle)}">${L.ICONS.heart}</button>
     </div>
     <div class="pdp-meter" id="pdp-meter" aria-live="polite"></div>
@@ -294,7 +319,7 @@ ${L.header('shop')}
     <div class="pdp-details">
       <details open><summary>Details</summary><div class="pdp-details-body">${parts.paras.map(x => `<p>${esc(x)}</p>`).join('') || `<p>${esc(cleanDescription(p.description))}</p>`}${detailsList}</div></details>
       <details><summary>Size &amp; fit</summary><div class="pdp-details-body"><p>${sizes.length > 1 ? `Available in ${esc(sizes.join(', '))}.` : (p.category === 'hats' ? 'One size with an adjustable closure — designed to fit most adults.' : 'One size, designed to fit most adults.')}</p>${sizes.length > 1 ? `<p><strong>Between sizes?</strong> Lay a tee that fits you well flat and measure straight across the chest (armpit to armpit) and from the top of the shoulder to the hem. Email those two numbers to <a href="mailto:hello@christos.fashion?subject=${encodeURIComponent('Sizing help: ' + p.cleanTitle)}">hello@christos.fashion</a> and we’ll help you pick before you order.</p>` : ''}<p>Each piece is printed to order, so size changes aren’t possible once production starts.</p></div></details>
-      <details><summary>Care</summary><div class="pdp-details-body"><p>${p.category === 'hats' ? 'Spot clean with cool water and mild detergent; air dry. Avoid the washer and dryer.' : 'Machine wash cold, inside out, with like colors. Tumble dry low. Don’t iron directly on the print.'}</p></div></details>
+      <details><summary>Care</summary><div class="pdp-details-body">${parts.care.length ? `<ul>${parts.care.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<p>${p.category === 'hats' ? 'Spot clean with cool water and mild detergent; air dry. Avoid the washer and dryer.' : 'Machine wash cold, inside out, with like colors. Tumble dry low. Don’t iron directly on the print.'}</p>`}</div></details>
       <details><summary>Shipping &amp; replacements</summary><div class="pdp-details-body"><p>US only. $5.99 flat under $50, free on $50+. Damaged, defective or misprinted items are made right when reported within 30 days of delivery. <a href="/shipping.html">Shipping policy</a> · <a href="/returns.html">Replacement policy</a></p></div></details>
     </div>
     <div class="pdp-share"><span>Know someone who needs this message?</span><button type="button" id="pdp-share">Share</button></div>
@@ -305,9 +330,9 @@ ${faqHtml}
 ${relatedHtml}
 <section class="section section-tight recent-section" data-recent-section hidden aria-labelledby="recent-title"><div class="container"><p class="eyebrow">Recently Viewed</p><h2 id="recent-title" class="h-sub">Still thinking it over?</h2><div class="recent-row" data-recently-viewed data-exclude="${esc(p.id)}"></div></div></section>
 </main>
-<div class="pdp-sticky" id="pdp-sticky" aria-hidden="true"><div class="pdp-sticky-title">${esc(p.cleanTitle)}<small id="pdp-sticky-price">${lo === hi ? money(lo) : `From ${money(lo)}`}</small></div><button type="button" class="btn btn-primary btn-sm" id="pdp-sticky-btn" tabindex="-1">${p.variants.length > 1 && !selectedVariant ? 'Choose options' : 'Add to bag'}</button></div>
+<div class="pdp-sticky" id="pdp-sticky" aria-hidden="true"><div class="pdp-sticky-title">${esc(p.cleanTitle)}<small id="pdp-sticky-price">${selectedVariant ? money(selectedVariant.price) : lo === hi ? money(lo) : `From ${money(lo)}`}</small></div><button type="button" class="btn btn-primary btn-sm" id="pdp-sticky-btn" tabindex="-1">${p.variants.length > 1 && !selectedVariant ? 'Choose options' : 'Add to bag'}</button></div>
 ${L.footer('Product page — footer')}
-<script id="product-data" type="application/json">${jsonSafe({ ...p, description: undefined, descriptionText: undefined })}</script>
+<script id="product-data" type="application/json">${jsonSafe({ ...publicProduct(p), description: undefined, descriptionText: undefined })}</script>
 <script>window.__cfSelectedVariant=${selectedVariant ? Number(selectedVariant.id) : 0};</script>
 <script src="/script.js" defer></script>
 <script type="module" src="/js/pdp.js"></script>
