@@ -1,0 +1,119 @@
+// Runs every live product and variant through the page, feed and lookup code.
+const { test, before } = require('node:test');
+const assert = require('node:assert/strict');
+const { catalog } = require('./fixtures.cjs');
+const { normalizeProduct, publicProduct, findProduct, fetchCatalog } = require('../netlify/lib/catalog');
+const productPage = require('../netlify/functions/product-page');
+const collectionPage = require('../netlify/functions/collection-page');
+const feed = require('../netlify/functions/merchant-feed');
+
+const products = catalog.map(normalizeProduct);
+const mockupVariant = url => Number(/\/mockup\/[^/]+\/(\d+)\//.exec(url)[1]);
+const get = (path, q = {}, host = 'christos.fashion') => productPage.handler({ httpMethod: 'GET', path, queryStringParameters: q, headers: { host } });
+
+before(() => {
+  process.env.PRINTIFY_API_KEY = 'fixture'; process.env.PRINTIFY_SHOP_ID = 'fixture';
+  global.fetch = async () => ({ ok: true, json: async () => ({ data: catalog, last_page: 1 }) });
+});
+
+test('all 100 live variants: lead image is the variant’s own color', () => {
+  let n = 0;
+  products.forEach((p, i) => {
+    const colorIds = catalog[i].options.find(o => o.type === 'color').values.map(v => v.id);
+    const color = id => catalog[i].variants.find(v => v.id === id).options.find(o => colorIds.includes(o));
+    p.variants.forEach(v => {
+      n++;
+      assert.ok(v.image, `${p.cleanTitle} ${v.title}`);
+      v.images.forEach(src => assert.equal(color(mockupVariant(src)), color(v.id), `${p.cleanTitle} ${v.title}`));
+    });
+  });
+  assert.equal(n, 100);
+});
+
+test('every variant link renders its image, price and stock before JavaScript', async () => {
+  for (const p of products) for (const v of p.variants) {
+    const res = await get(p.productUrl, { variant: String(v.id) });
+    assert.equal(res.statusCode, 200);
+    const label = `${p.cleanTitle} ${v.title}`;
+    const price = (v.price / 100).toFixed(2);
+    assert.ok(res.body.includes(`product:price:amount" content="${price}"`), label);
+    assert.ok(res.body.includes(`id="pdp-price">$${price}<`), label);
+    assert.ok(res.body.includes(`id="pdp-sticky-price">$${price}<`), label);
+    const first = /id="pdp-slides"[^>]*><figure[^>]*><img[^>]*data-src="([^"]+)"/.exec(res.body)[1].replace(/&amp;/g, '&');
+    assert.equal(first, v.image, label);
+    const btn = /<button id="product-add"[^>]*>([^<]*)</.exec(res.body);
+    if (v.inStock === false) { assert.match(btn[0], /disabled/); assert.equal(btn[1], 'Out of stock'); }
+    else { assert.doesNotMatch(btn[0], /disabled/); assert.ok(btn[1].includes(price), label); }
+    assert.ok(res.body.includes(`<link rel="canonical" href="https://christos.fashion${p.productUrl}">`));
+  }
+});
+
+test('structured data parses and each offer matches its variant', async () => {
+  for (const p of products) {
+    const { body } = await get(p.productUrl);
+    const graphs = [...body.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m => JSON.parse(m[1])['@graph'] || []);
+    const node = graphs.find(n => ['Product', 'ProductGroup'].includes(n['@type']));
+    const list = node.hasVariant || [node];
+    assert.equal(list.length, p.variants.length);
+    p.variants.forEach((v, i) => {
+      assert.equal(Number(list[i].offers.price), v.price / 100);
+      assert.match(list[i].offers.availability, v.inStock === false ? /OutOfStock/ : /InStock/);
+    });
+    assert.ok(!JSON.stringify(graphs).match(/aggregateRating|"review"/));
+  }
+});
+
+test('feed: 98 in-stock items, each price, link and image match the landing page', async () => {
+  const { body } = await feed.handler({ httpMethod: 'GET' });
+  const items = [...body.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => m[1]);
+  assert.equal(items.length, 98);
+  const tag = (s, t) => new RegExp(`<${t}>([^<]*)</${t}>`).exec(s)[1].replace(/&amp;/g, '&');
+  for (const it of items) {
+    const [pid, vid] = tag(it, 'g:id').split('-');
+    const p = products.find(x => x.id === pid), v = p.variants.find(x => x.id === Number(vid));
+    assert.equal(tag(it, 'g:price'), (v.price / 100).toFixed(2) + ' USD');
+    assert.equal(tag(it, 'g:image_link'), v.image);
+    assert.equal(tag(it, 'link'), `https://christos.fashion${p.productUrl}?variant=${vid}`);
+    assert.notEqual(v.inStock, false);
+  }
+});
+
+test('stale, malformed and unknown links never show the wrong product', async () => {
+  const p = products[0];
+  const stale = await get(p.productUrl, { variant: '999' });
+  assert.equal(stale.statusCode, 200);
+  assert.match(stale.body, /That option is no longer offered/);
+  assert.match((await get(p.productUrl, { variant: 'abc' })).body, /That option is no longer offered/);
+  assert.equal((await get('/products/%ZZ')).statusCode, 404);
+  assert.equal((await get('/products/faith-over-fear-tee--000000000000000000000000')).statusCode, 404);
+  assert.equal((await get('/products/therapy')).statusCode, 404);
+  assert.equal((await get('/products/not-a-thing')).statusCode, 404);
+  const legacy = await get('/products/jesus-saves');
+  assert.equal(legacy.statusCode, 301);
+  assert.equal(legacy.headers.Location, products.find(x => x.slug.startsWith('jesus-saves')).productUrl);
+  assert.equal((await collectionPage.handler({ httpMethod: 'GET', path: '/collections/%ZZ', headers: {} })).statusCode, 404);
+});
+
+test('previews are noindex, production is indexable', async () => {
+  const p = products[0];
+  assert.match((await get(p.productUrl)).headers['X-Robots-Tag'], /^index/);
+  assert.match((await get(p.productUrl, {}, 'deploy-preview-1--christfashion.netlify.app')).headers['X-Robots-Tag'], /^noindex/);
+  assert.match((await collectionPage.handler({ httpMethod: 'GET', path: '/shop.html', headers: { host: 'x--christfashion.netlify.app' } })).headers['X-Robots-Tag'], /^noindex/);
+});
+
+test('browser payload keeps every gallery without repeating it per size', () => {
+  products.forEach(p => {
+    const pub = publicProduct(p);
+    pub.variants.forEach((v, i) => { assert.deepEqual(pub.galleries[v.gallery], p.variants[i].images); assert.equal(v.images, undefined); });
+  });
+  assert.equal(publicProduct(products[0]).galleries.length, 7);
+  assert.ok(findProduct(products, products[0].slug));
+});
+
+test('a Printify outage serves the last good catalog, not an empty shop', async () => {
+  await fetchCatalog(process.env);
+  const ok = global.fetch;
+  global.fetch = async () => ({ ok: false, status: 500, text: async () => 'down' });
+  assert.equal((await fetchCatalog(process.env, { noCache: true })).length, 9);
+  global.fetch = ok;
+});
