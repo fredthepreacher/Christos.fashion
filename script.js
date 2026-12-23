@@ -288,9 +288,9 @@ document.querySelectorAll('.email-form, .footer-form').forEach(form => {
       btn.textContent = '✓ Subscribed!';
       btn.style.background = '#27ae60';
       // Fires only after Netlify accepted the submission, so a failed signup
-      // never reports a Lead. Maps to Meta "Lead" in js/analytics.js.
-      window.cfTrack?.('generate_lead', {
-        content_name: 'Newsletter',
+      // is never counted. Kept apart from generate_lead, which is reserved for
+      // group-order inquiries, so ads are never optimised toward signups.
+      window.cfTrack?.('newsletter_signup', {
         method: form.dataset.source || form.querySelector('[name="source"]')?.value || 'site',
       });
       form.reset();
