@@ -15,7 +15,8 @@
 
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { isConfigured, buildUserData, sendServerEvent } = require('../lib/meta-capi');
-const { parseLineItems, shippingFromIntent } = require('../lib/order-metadata');
+const { parseLineItems, shippingFromIntent, LINE_ITEMS_KEY, LEGACY_LINE_ITEMS_KEY } = require('../lib/order-metadata');
+const { isPreview } = require('../lib/runtime');
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 
 exports.handler = async (event) => {
@@ -50,6 +51,21 @@ exports.handler = async (event) => {
 
   const intent = stripeEvent.data.object;
 
+  // Real garments are printed and posted from here on. Only a live payment
+  // arriving at the production deploy may do that. A Stripe test-mode payment
+  // or a preview deploy is acknowledged and goes no further.
+  if (stripeEvent.livemode !== true || isPreview(event)) {
+    console.log('Fulfillment skipped (test mode or preview) for', intent.id);
+    return { statusCode: 200, body: 'Verified; fulfillment skipped outside live production' };
+  }
+
+  // Payments made elsewhere in the same Stripe account (invoices, payment
+  // links) also reach this endpoint. They carry none of the store's metadata.
+  const metadata = intent.metadata || {};
+  if (!metadata[LINE_ITEMS_KEY] && !metadata[LEGACY_LINE_ITEMS_KEY] && !metadata.shipping_cost) {
+    return { statusCode: 200, body: 'Not a storefront order' };
+  }
+
   // The cart comes from compact metadata (with a legacy JSON fallback for
   // PaymentIntents created before that encoding shipped). The address comes
   // from what Stripe itself recorded on the intent, so fulfillment no longer
@@ -68,6 +84,14 @@ exports.handler = async (event) => {
   }
 
   try {
+    // Stripe can deliver the same event more than once. If this payment
+    // already has a Printify order, stop here instead of printing it twice.
+    const existing = await findExistingOrder(intent, { PRINTIFY_API_KEY, PRINTIFY_SHOP_ID });
+    if (existing) {
+      console.log('Duplicate delivery ignored for', intent.id);
+      return { statusCode: 200, body: 'Order already exists in Printify' };
+    }
+
     // Build the Printify order payload
     // Docs: https://developers.printify.com/#create-a-new-order
     const printifyOrder = {
@@ -122,10 +146,18 @@ exports.handler = async (event) => {
     const order = await res.json();
     console.log('Printify order created:', order.id, '| Stripe:', intent.id);
 
+    // Record the order on the payment so a repeat delivery is recognised.
+    // The order is already placed, so a failure here is logged, not retried.
+    try {
+      await stripe.paymentIntents.update(intent.id, { metadata: { printify_order_id: String(order.id) } });
+    } catch (err) {
+      console.error('Could not record Printify order on', intent.id, err.message);
+    }
+
     // Report the Purchase to Meta only now — after Stripe confirmed the payment
     // AND Printify accepted the order. Deliberately awaited (the function dies
     // once we return) but wrapped so a Meta outage can never fail fulfillment.
-    await reportPurchaseToMeta(intent, lineItems, shipping);
+    await reportPurchaseToMeta(intent, lineItems);
 
     return { statusCode: 200, body: JSON.stringify({ printifyOrderId: order.id }) };
   } catch (err) {
@@ -133,6 +165,22 @@ exports.handler = async (event) => {
     return { statusCode: 500, body: 'Temporary order creation error; retry requested' };
   }
 };
+
+// Looks for an order already created for this payment. The marker on the
+// PaymentIntent covers normal repeats. The Printify lookup covers a first
+// attempt that placed the order but stopped before writing the marker.
+async function findExistingOrder(intent, { PRINTIFY_API_KEY, PRINTIFY_SHOP_ID }) {
+  const fresh = await stripe.paymentIntents.retrieve(intent.id);
+  if (fresh && fresh.metadata && fresh.metadata.printify_order_id) return true;
+
+  const res = await fetch(`${PRINTIFY_BASE}/shops/${PRINTIFY_SHOP_ID}/orders.json?limit=10`, {
+    headers: { Authorization: `Bearer ${PRINTIFY_API_KEY}` },
+  });
+  // Without an answer it is safer to let Stripe retry than to risk a second order.
+  if (!res.ok) throw new Error(`Printify order lookup failed: ${res.status}`);
+  const page = await res.json();
+  return (page.data || []).some(order => JSON.stringify(order).includes(intent.id));
+}
 
 // ============================================================
 // Meta Conversions API — server-side Purchase
@@ -145,7 +193,7 @@ exports.handler = async (event) => {
 // uses on order-success.html. Meta therefore deduplicates the pair, and a
 // Stripe webhook retry re-sends the same id rather than double-counting.
 // ============================================================
-async function reportPurchaseToMeta(intent, lineItems, shipping) {
+async function reportPurchaseToMeta(intent, lineItems) {
   try {
     if (!isConfigured()) return;
     // Respect the visitor's choice on the consent bar. No consent, no server event.
@@ -165,14 +213,10 @@ async function reportPurchaseToMeta(intent, lineItems, shipping) {
       eventTime: intent.created,
       eventSourceUrl: intent.metadata.src_url || 'https://christos.fashion/checkout.html',
       actionSource: 'website',
+      // Hashed contact details are customer matching, which this store does
+      // not do. Only the ad-click and browser identifiers the visitor
+      // consented to are sent.
       userData: buildUserData({
-        email: shipping.email,
-        phone: shipping.phone,
-        name: shipping.name,
-        city: shipping.city,
-        state: shipping.state,
-        zip: shipping.zip,
-        country: shipping.country || 'us',
         fbp: intent.metadata.fbp,
         fbc: intent.metadata.fbc,
         clientIp: intent.metadata.client_ip,

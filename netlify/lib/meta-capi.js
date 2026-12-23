@@ -69,7 +69,7 @@ function buildUserData({ email, phone, name, city, state, zip, country, fbp, fbc
     ct: hashText(String(city || '').replace(/\s/g, '')),
     st: hashText(state),
     zp: hashZip(zip),
-    country: hashText(country || 'us'),
+    country: hashText(country),
     // fbp / fbc are already opaque browser identifiers — Meta requires them UNhashed.
     fbp: fbp || undefined,
     fbc: fbc || undefined,

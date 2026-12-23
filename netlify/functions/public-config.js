@@ -7,6 +7,8 @@ exports.handler = async () => {
     ga4MeasurementId: process.env.GA4_MEASUREMENT_ID || '',
     googleAdsId: process.env.GOOGLE_ADS_ID || '',
     googleAdsPurchaseLabel: process.env.GOOGLE_ADS_PURCHASE_LABEL || '',
+    // Lets a preview use Stripe test mode. Blank means the live key in checkout.html.
+    stripePublishableKey: /^pk_/.test(process.env.STRIPE_PUBLISHABLE_KEY || '') ? process.env.STRIPE_PUBLISHABLE_KEY : '',
     metaPixelId: process.env.META_PIXEL_ID || '',
   };
   return { statusCode:200, headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=300, s-maxage=900'}, body:JSON.stringify(body) };

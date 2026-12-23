@@ -7,7 +7,7 @@
 <!-- cf:head -->
 <link rel="preload" href="/assets/fonts/inter-tight-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=6.0">
+<link rel="stylesheet" href="/styles.css?v=6.1">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/assets/brand/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
@@ -67,7 +67,7 @@
     .field-row   { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     @media (max-width: 480px) { .field-row { grid-template-columns: 1fr; } }
 
-    .field label {
+    .field label, .field .field-label {
       display: block;
       font-size: .75rem;
       letter-spacing: .06em;
@@ -228,7 +228,7 @@
         <div>
           <div class="checkout-panel" style="margin-bottom:24px">
             <h2>Shipping Address</h2>
-            <form id="shipping-form" class="field-group" novalidate>
+            <form id="shipping-form" class="field-group">
               <div class="field">
                 <label for="full-name">Full Name *</label>
                 <input type="text" id="full-name" name="name" autocomplete="name" required placeholder="Jane Smith"/>
@@ -256,13 +256,13 @@
                 </div>
                 <div class="field">
                   <label for="state">State *</label>
-                  <input type="text" id="state" name="state" autocomplete="address-level1" required placeholder="GA" maxlength="2"/>
+                  <input type="text" id="state" name="state" autocomplete="address-level1" required placeholder="GA" maxlength="2" pattern="[A-Za-z]{2}" title="Two-letter state code, such as GA"/>
                 </div>
               </div>
               <div class="field-row">
                 <div class="field">
                   <label for="zip">ZIP Code *</label>
-                  <input type="text" id="zip" name="zip" autocomplete="postal-code" required placeholder="30301" pattern="\d{5}(-\d{4})?"/>
+                  <input type="text" id="zip" name="zip" autocomplete="postal-code" required placeholder="30301" inputmode="numeric" title="Five-digit ZIP code" pattern="\d{5}(-\d{4})?"/>
                 </div>
                 <div class="field">
                   <label for="country">Country</label>
@@ -280,8 +280,8 @@
               Secured by Stripe. We never store card details.
             </p>
             <div class="field">
-              <label>Card Details</label>
-              <div id="stripe-card-element"></div>
+              <p class="field-label" id="card-label">Card Details</p>
+              <div id="stripe-card-element" role="group" aria-labelledby="card-label"></div>
               <div id="stripe-card-error" role="alert"></div>
             </div>
 
@@ -304,7 +304,7 @@
         <!-- RIGHT: Order Summary -->
         <div>
           <div class="checkout-panel" style="position:sticky; top:88px">
-            <h2>Order Summary</h2>
+            <h2>Order Summary <button type="button" class="link-arrow" id="edit-bag" style="float:right;font-size:.8rem;background:none;border:0;cursor:pointer;min-height:24px">Edit bag</button></h2>
             <ul class="summary-items" id="summary-items"></ul>
             <div class="summary-totals">
               <div class="summary-row"><span>Subtotal</span><span id="summary-subtotal">—</span></div>
@@ -321,213 +321,229 @@
 
   <!-- Cart drawer (injected by cart.js) -->
   <script type="module">
-    import { Cart, CartUI } from './js/cart.js';
+    import { Cart, CartUI, gaItems, FREE_SHIPPING_CENTS, FLAT_SHIPPING_CENTS } from './js/cart.js';
+    import { cdn, esc, money as fmt } from './js/product-card.js';
 
-    // ── Stripe public key — safe to expose ──────────────────
-    // Replace with your actual publishable key from Stripe dashboard
-    const STRIPE_PUBLISHABLE_KEY = 'pk_live_51ToTI6KTxa2Ua2wQLNqGJqujJpNRJOdAUWiojh4NOBjiV2UiACBePtDNX3SOkx2a4RRKzStAO2xwCJDGl3cgvCNh00N0iiNsjf';
+    // Live publishable key: safe to expose. A preview deploy can supply a
+    // test-mode key through /api/public-config instead.
+    const LIVE_PUBLISHABLE_KEY = 'pk_live_51ToTI6KTxa2Ua2wQLNqGJqujJpNRJOdAUWiojh4NOBjiV2UiACBePtDNX3SOkx2a4RRKzStAO2xwCJDGl3cgvCNh00N0iiNsjf';
 
-    const stripe  = Stripe(STRIPE_PUBLISHABLE_KEY);
-    const elements = stripe.elements({ appearance: stripeAppearance() });
-    const cardEl   = elements.create('card', { hidePostalCode: true });
+    const $ = id => document.getElementById(id);
+    let stripe = null;
+    let cardEl = null;
+    let shownTotalCents = 0;   // the total currently on screen
+    let shownFor = '';         // the bag that total belongs to
+    let lastSecret = '';       // most recent PaymentIntent, for the "did it go through?" check
+    let paying = false;
 
-    let clientSecret = null;
-    let orderTotalCents = 0; // captured for conversion tracking on the success page
+    // Identifies this checkout attempt so the server can hand back the same
+    // PaymentIntent on a retry. Replaced after a successful order.
+    const ATTEMPT_KEY = 'cf_checkout_attempt';
+    let memoryAttempt = '';
+    function attemptId() {
+      try {
+        let id = sessionStorage.getItem(ATTEMPT_KEY);
+        if (!id) { id = newId(); sessionStorage.setItem(ATTEMPT_KEY, id); }
+        return id;
+      } catch { return memoryAttempt || (memoryAttempt = newId()); }
+    }
+    function newId() {
+      return crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    }
 
-    // Meta attribution signals. _fbp is set by the Pixel; _fbc is derived from
-    // the fbclid on an ad click. Both are opaque identifiers, not personal data.
-    // They are forwarded to the server so the Conversions API Purchase (sent
-    // from stripe-webhook.js) can be matched to the same visitor. If the
-    // visitor declined consent no Pixel loaded, so these are simply absent.
+    // Ad-click identifiers, sent only when the visitor accepted tracking.
     function readCookie(name) {
       const m = document.cookie.match(new RegExp('(^|;\\s*)' + name + '=([^;]*)'));
       return m ? decodeURIComponent(m[2]) : '';
     }
+    function trackingAccepted() {
+      try { return localStorage.getItem('cf_analytics_consent_v1') === 'accepted'; } catch { return false; }
+    }
     function metaAttribution() {
-      let fbc = readCookie('_fbc');
-      if (!fbc) {
-        const fbclid = new URLSearchParams(location.search).get('fbclid');
-        if (fbclid) fbc = 'fb.1.' + Date.now() + '.' + fbclid;
-      }
-      // Honour the consent bar server-side too. Without this a visitor who
-      // clicked Decline would still have their purchase reported to Meta by
-      // the webhook, which would make the consent UI a lie.
-      const consented = localStorage.getItem('cf_analytics_consent_v1') === 'accepted';
-      return { fbp: readCookie('_fbp'), fbc, sourceUrl: location.href.split('#')[0], consent: consented };
+      if (!trackingAccepted()) return { consent: false };
+      return { consent: true, fbp: readCookie('_fbp'), fbc: readCookie('_fbc'), sourceUrl: location.origin + location.pathname };
     }
 
     // ── Boot ────────────────────────────────────────────────
-    document.addEventListener('DOMContentLoaded', async () => {
+    async function boot() {
       CartUI.init();
-      const items = Cart.items();
+      renderBag();
+      window.addEventListener('cf:cart-change', () => { if (!paying) renderBag(); });
+      $('edit-bag').addEventListener('click', () => CartUI.open());
+      $('pay-btn').addEventListener('click', handlePayment);
+      $('shipping-form').addEventListener('submit', e => { e.preventDefault(); handlePayment(); });
 
-      if (items.length === 0) {
-        document.getElementById('checkout-empty').style.display  = 'block';
-        document.getElementById('checkout-content').style.display = 'none';
+      const items = Cart.items();
+      if (!items.length) return;
+      const track = () => window.cfTrack?.('begin_checkout', { currency: 'USD', value: Cart.subtotalCents() / 100, items: gaItems(items) });
+      document.readyState === 'complete' ? track() : window.addEventListener('load', track, { once: true });
+
+      let key = LIVE_PUBLISHABLE_KEY;
+      try {
+        const cfg = await fetch('/api/public-config').then(r => (r.ok ? r.json() : {}));
+        if (/^pk_/.test(cfg.stripePublishableKey || '')) key = cfg.stripePublishableKey;
+      } catch { /* the live key is the default */ }
+
+      if (typeof Stripe !== 'function') {
+        $('pay-btn').disabled = true;
+        showError('The secure payment form could not load. Please check your connection or content blocker, then refresh.');
         return;
       }
-
-      renderSummaryItems(items);
+      stripe = Stripe(key);
+      cardEl = stripe.elements({ appearance: stripeAppearance() }).create('card', { hidePostalCode: true });
       cardEl.mount('#stripe-card-element');
-      cardEl.on('change', e => {
-        document.getElementById('stripe-card-error').textContent = e.error?.message ?? '';
-      });
-      cardEl.on('focus',  () => document.getElementById('stripe-card-element').classList.add('focused'));
-      cardEl.on('blur',   () => document.getElementById('stripe-card-element').classList.remove('focused'));
+      cardEl.on('change', e => { $('stripe-card-error').textContent = e.error?.message ?? ''; });
+      cardEl.on('focus', () => $('stripe-card-element').classList.add('focused'));
+      cardEl.on('blur', () => $('stripe-card-element').classList.remove('focused'));
+    }
 
-      renderEstimatedTotals(items);
+    const bagKey = items => items.map(i => `${i.productId}:${i.variantId}:${i.quantity}`).join('|');
 
-      document.getElementById('pay-btn').addEventListener('click', handlePayment);
-    });
-
-    // ── Render cart items in summary ────────────────────────
-    function renderSummaryItems(items) {
-      const ul = document.getElementById('summary-items');
-      ul.innerHTML = items.map(item => `
+    function renderBag() {
+      const items = Cart.items();
+      $('checkout-empty').style.display = items.length ? 'none' : 'block';
+      $('checkout-content').style.display = items.length ? '' : 'none';
+      if (!items.length) return;
+      $('summary-items').innerHTML = items.map(item => `
         <li class="summary-item">
           ${item.image
-            ? `<img class="summary-item-img" src="${item.image}" alt="${item.title}" loading="lazy"/>`
+            ? `<img class="summary-item-img" src="${esc(cdn(item.image, 160))}" data-src="${esc(item.image)}" onerror="this.onerror=null;this.src=this.dataset.src" alt="" width="56" height="56"/>`
             : `<div class="summary-item-img"></div>`}
           <div class="summary-item-info">
-            <div class="summary-item-name">${item.title}</div>
-            <div class="summary-item-sub">${item.variantTitle} × ${item.quantity}</div>
+            <div class="summary-item-name">${esc(item.title)}</div>
+            <div class="summary-item-sub">${esc(item.variantTitle)} × ${Number(item.quantity)}</div>
           </div>
           <div class="summary-item-price">${fmt(item.price * item.quantity)}</div>
-        </li>
-      `).join('');
+        </li>`).join('');
+      if (shownFor !== bagKey(items)) {
+        const subtotal = Cart.subtotalCents();
+        const shipping = subtotal >= FREE_SHIPPING_CENTS ? 0 : FLAT_SHIPPING_CENTS;
+        showTotals(subtotal, shipping, subtotal + shipping, items);
+      }
     }
 
-    // ── Estimated totals before server verification ─────────────
-    function renderEstimatedTotals(items) {
-      const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const shipping = subtotal >= 5000 ? 0 : 599;
-      const total = subtotal + shipping;
-      orderTotalCents = total;
-      document.getElementById('summary-subtotal').textContent = fmt(subtotal);
-      document.getElementById('summary-shipping').textContent = shipping === 0 ? 'FREE' : fmt(shipping);
-      document.getElementById('summary-total').textContent = fmt(total);
-      document.getElementById('pay-amount').textContent = fmt(total);
+    function showTotals(subtotal, shipping, total, items) {
+      shownTotalCents = total;
+      shownFor = bagKey(items);
+      $('summary-subtotal').textContent = fmt(subtotal);
+      $('summary-shipping').textContent = shipping === 0 ? 'FREE' : fmt(shipping);
+      $('summary-total').textContent = fmt(total);
+      $('pay-amount').textContent = fmt(total);
     }
 
-    // ── Call server to create PaymentIntent ─────────────────
-    async function fetchPaymentIntent(items) {
-      const shipping = collectShipping(); // may be partial at this point
+    // The server prices the order from the live catalog and returns a
+    // PaymentIntent for it. Throws with a shopper-readable message.
+    async function createPayment(items, shipping) {
+      let res, data;
       try {
-        const res = await fetch('/api/stripe-payment-intent', {
-          method:  'POST',
+        res = await fetch('/api/stripe-payment-intent', {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({
-            items: items.map(i => ({
-              productId: i.productId,
-              variantId: i.variantId,
-              quantity:  i.quantity,
-            })),
+          body: JSON.stringify({
+            attemptId: attemptId(),
+            items: items.map(i => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })),
             shipping,
             meta: metaAttribution(),
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not initialize payment');
-
-        clientSecret = data.clientSecret;
-        orderTotalCents = data.totalCents;
-
-        document.getElementById('summary-subtotal').textContent = fmt(data.subtotalCents);
-        document.getElementById('summary-shipping').textContent =
-          data.shippingCents === 0 ? 'FREE' : fmt(data.shippingCents);
-        document.getElementById('summary-total').textContent    = fmt(data.totalCents);
-        document.getElementById('pay-amount').textContent       = fmt(data.totalCents);
-      } catch (err) {
-        showError(err.message);
+        data = await res.json();
+      } catch {
+        throw new Error('We could not reach checkout. You have not been charged. Please try again.');
       }
+      if (!res.ok) {
+        const gone = data.code === 'item_unavailable' && items.find(i => i.productId === data.productId && i.variantId === data.variantId);
+        throw new Error(gone
+          ? `${gone.title} (${gone.variantTitle}) is no longer available. Use “Edit bag” to remove it, then try again.`
+          : data.error || 'Could not start checkout. Please try again.');
+      }
+      if (!data.clientSecret || !Number.isInteger(data.totalCents)) throw new Error('Could not start checkout. Please try again.');
+      return data;
     }
 
     // ── Handle payment submission ────────────────────────────
     async function handlePayment() {
-      const form = document.getElementById('shipping-form');
-      if (!form.reportValidity()) return;
+      if (paying || !stripe) return;
+      if (!$('shipping-form').reportValidity()) return;
+      const items = Cart.items();
+      if (!items.length) { renderBag(); return; }
 
-      const btn = document.getElementById('pay-btn');
-      btn.disabled = true;
-      btn.classList.add('loading');
+      setPaying(true);
       hideError();
+      try {
+        // If the last try ended without a clear answer, ask Stripe before
+        // charging again.
+        if (lastSecret) {
+          const prev = await stripe.retrievePaymentIntent(lastSecret);
+          if (prev.paymentIntent?.status === 'succeeded') return finish(prev.paymentIntent, items);
+          if (prev.error || prev.paymentIntent?.status === 'processing') {
+            throw new Error('We are still confirming your last attempt. Please wait a moment and try again so you are not charged twice.');
+          }
+          lastSecret = '';
+        }
 
-      // Re-fetch PaymentIntent with final shipping details (updates metadata)
-      await fetchPaymentIntent(Cart.items());
+        const shipping = collectShipping();
+        const payment = await createPayment(items, shipping);
 
-      if (!clientSecret) {
-        btn.disabled = false;
-        btn.classList.remove('loading');
-        return;
+        // Never charge an amount the shopper has not seen.
+        if (payment.totalCents !== shownTotalCents) {
+          showTotals(payment.subtotalCents, payment.shippingCents, payment.totalCents, items);
+          throw new Error(`The price of your bag was updated. Your total is now ${fmt(payment.totalCents)}. You have not been charged. Press Pay again to continue.`);
+        }
+
+        lastSecret = payment.clientSecret;
+        const { error, paymentIntent } = await stripe.confirmCardPayment(payment.clientSecret, {
+          payment_method: { card: cardEl, billing_details: { name: shipping.name, email: shipping.email } },
+        });
+        const intent = paymentIntent || error?.payment_intent;
+        if (intent?.status === 'succeeded') return finish(intent, items);
+        if (error) {
+          // A card or form error is a clear "not charged". Anything else stays
+          // in lastSecret and is checked before the next attempt.
+          if (error.type === 'card_error' || error.type === 'validation_error') lastSecret = '';
+          throw new Error(error.message || 'Your payment did not go through. Please try again.');
+        }
+        throw new Error('Your bank has not confirmed this payment yet. Please wait a moment and try again.');
+      } catch (err) {
+        showError(err.message);
+        setPaying(false);
       }
+    }
 
-      const shipping = collectShipping();
-
-      const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
-        payment_method: {
-          card: cardEl,
-          billing_details: {
-            name:  shipping.name,
-            email: shipping.email,
-          },
-        },
-      });
-
-      if (error) {
-        showError(error.message);
-        btn.disabled = false;
-        btn.classList.remove('loading');
-        return;
-      }
-
-      if (paymentIntent.status === 'succeeded') {
-        const purchaseItems = Cart.items().map(i => ({item_id:i.productId,item_name:i.title,item_variant:i.variantTitle,price:i.price/100,quantity:i.quantity}));
-        sessionStorage.setItem('cf_last_purchase_items', JSON.stringify(purchaseItems));
-        window.cfTrack?.('add_payment_info', {currency:'USD', value:orderTotalCents/100, payment_type:'card', items:purchaseItems});
-        Cart.clear();
-        // No value/currency in the URL: the success page asks Stripe for the
-        // real amount instead of trusting anything a visitor can edit.
-        window.location.href =
-          `order-success.html?order=${encodeURIComponent(paymentIntent.id)}`;
-      }
+    function finish(intent, items) {
+      const purchased = items.map(i => ({ item_id: i.productId, variant_id: i.variantId, item_name: i.title, item_variant: i.variantTitle, price: i.price / 100, quantity: i.quantity }));
+      try {
+        sessionStorage.setItem('cf_last_purchase_items', JSON.stringify(purchased));
+        sessionStorage.removeItem(ATTEMPT_KEY);
+      } catch { /* storage blocked: only reporting detail is lost */ }
+      Cart.clear();
+      // No value in the URL: the success page asks the server for the amount.
+      window.location.href = `/order-success.html?order=${encodeURIComponent(intent.id)}`;
     }
 
     // ── Helpers ─────────────────────────────────────────────
+    function setPaying(on) {
+      paying = on;
+      $('pay-btn').disabled = on;
+      $('pay-btn').classList.toggle('loading', on);
+      $('pay-btn').setAttribute('aria-busy', String(on));
+      $('edit-bag').disabled = on;
+    }
     function collectShipping() {
-      const f = document.getElementById('shipping-form');
-      if (!f) return {};
-      const fd = new FormData(f);
-      return Object.fromEntries(fd.entries());
+      const data = Object.fromEntries(new FormData($('shipping-form')).entries());
+      Object.keys(data).forEach(k => { data[k] = String(data[k]).trim(); });
+      data.state = data.state.toUpperCase();
+      return data;
     }
-
-    function fmt(cents) {
-      return `$${(cents / 100).toFixed(2)}`;
-    }
-
-    function showError(msg) {
-      const el = document.getElementById('checkout-error');
-      el.textContent = msg;
-      el.style.display = 'block';
-    }
-
-    function hideError() {
-      const el = document.getElementById('checkout-error');
-      el.style.display = 'none';
-    }
-
+    function showError(msg) { $('checkout-error').textContent = msg; $('checkout-error').style.display = 'block'; }
+    function hideError() { $('checkout-error').style.display = 'none'; }
     function stripeAppearance() {
       return {
         theme: 'night',
-        variables: {
-          colorPrimary:        '#c9a84c',
-          colorBackground:     '#1a1a1a',
-          colorText:           '#f0e8d5',
-          colorDanger:         '#e06c5a',
-          fontFamily:          'Inter, system-ui, sans-serif',
-          borderRadius:        '6px',
-        },
+        variables: { colorPrimary: '#c9a84c', colorBackground: '#1a1a1a', colorText: '#f0e8d5', colorDanger: '#e06c5a', fontFamily: 'Inter, system-ui, sans-serif', borderRadius: '6px' },
       };
     }
+
+    boot(); // last, so every constant above exists
   </script>
 
   <script src="/script.js" defer></script>

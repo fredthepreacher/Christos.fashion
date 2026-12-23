@@ -2,6 +2,13 @@
   functions = "netlify/functions"
   publish   = "."
 
+# Previews and branch deploys only. Production has no build command.
+[context.deploy-preview]
+  command = "node tools/prepare-preview.cjs"
+
+[context.branch-deploy]
+  command = "node tools/prepare-preview.cjs"
+
 [build.environment]
   NODE_VERSION = "22"
 
@@ -12,6 +19,25 @@
 # (/.netlify/images?url=…&w=…&fm=webp). Only this host is allowed.
 [images]
   remote_images = ["https://images-api\\.printify\\.com/.*"]
+
+# The repo root is the publish folder, so keep source and test files private.
+[[redirects]]
+  from   = "/tests/*"
+  to     = "/404.html"
+  status = 404
+  force  = true
+
+[[redirects]]
+  from   = "/tools/*"
+  to     = "/404.html"
+  status = 404
+  force  = true
+
+[[redirects]]
+  from   = "/netlify/*"
+  to     = "/404.html"
+  status = 404
+  force  = true
 
 # The shop is server-rendered from the live Printify catalog (crawlable by AI
 # answer engines that don't run JavaScript). /collections/all 301s here.
