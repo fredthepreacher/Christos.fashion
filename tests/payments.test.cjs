@@ -262,3 +262,8 @@ test('the success page only gets a purchase for a payment that succeeded', async
   i.status = 'requires_payment_method'; assert.equal((await ask(i.id)).statusCode, 404);
   assert.equal((await ask('pi_nope')).statusCode, 404); assert.equal((await ask('<script>')).statusCode, 400);
 });
+test('tracking IDs are served on the live site only', async () => {
+  const { handler } = require('../netlify/functions/public-config'); process.env.META_PIXEL_ID = '1';
+  const at = async host => JSON.parse((await handler({ headers: { host } })).body).metaPixelId;
+  assert.equal(await at('christos.fashion'), '1'); assert.equal(await at('deploy-preview-1--christfashion.netlify.app'), ''); delete process.env.META_PIXEL_ID;
+});
