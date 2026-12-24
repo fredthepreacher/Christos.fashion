@@ -10,6 +10,7 @@
     "node": "22.x"
   },
   "scripts": {
-    "test": "node --test tools/relaunch-checks.cjs tests/catalog.test.cjs tests/payments.test.cjs"
+    "test": "node --test tools/relaunch-checks.cjs tests/catalog.test.cjs tests/payments.test.cjs",
+    "test:browser": "node tests/run-browser.cjs"
   }
 }

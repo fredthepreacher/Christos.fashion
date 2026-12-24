@@ -1,7 +1,7 @@
 // Local stand-in for Netlify: static files, the redirects in netlify.toml and
 // the real function code, with Printify, Stripe and form posts faked.
 // Nothing here can reach a live service. Usage: node tests/dev-server.cjs [port]
-const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const zlib = require('node:zlib'), http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { catalog } = require('./fixtures.cjs');
 const root = path.join(__dirname, '..');
 Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_offline', PRINTIFY_API_KEY: 'fake', PRINTIFY_SHOP_ID: '1', GA4_MEASUREMENT_ID: 'G-TESTONLY', GOOGLE_ADS_ID: 'AW-TESTONLY', GOOGLE_ADS_PURCHASE_LABEL: 'label' });
@@ -31,6 +31,16 @@ function mockup(src) {
 }
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); let body = ''; for await (const c of req) body += c;
+  // Compress text like the real CDN does, so speed checks mean something.
+  const end = res.end.bind(res);
+  res.end = b => {
+    return end(b && res._gzip ? zlib.gzipSync(b) : b);
+  };
+  const head = res.writeHead.bind(res);
+  res.writeHead = (code, h = {}) => {
+    res._gzip = /gzip/.test(req.headers['accept-encoding'] || '') && /text|json|xml|svg/.test(h['Content-Type'] || '');
+    return head(code, res._gzip ? { ...h, 'Content-Encoding': 'gzip' } : h);
+  };
   const send = (code, type, b) => { res.writeHead(code, { 'Content-Type': type }); res.end(b); };
   if (u.pathname === '/__state') { if (req.method === 'POST') { const s = JSON.parse(body); if (s.intent) state.intents.get(s.intent).status = s.status; if (s.formStatus) state.formStatus = s.formStatus; if (s.reset) { state.intents.clear(); state.forms = []; state.creates = 0; state.formStatus = 200; } } return send(200, 'application/json', JSON.stringify({ intents: [...state.intents.values()], forms: state.forms, creates: state.creates })); }
   if (u.pathname === '/.netlify/images') return send(200, 'image/svg+xml', mockup(u.searchParams.get('url')));
