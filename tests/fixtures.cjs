@@ -49,6 +49,6 @@ const catalog = raw.split('\n').map(line => {
     const color = colorOf(variants.find(v => v.id === Number(vid)));
     return { src: `https://images-api.printify.com/mockup/${id}/${vid}/${cam}/mockup.jpg?camera_label=${c.slice(1)}`, variant_ids: variants.filter(v => colorOf(v) === color).map(v => v.id) };
   });
-  return { id, title, description: `Supplier description.<br/><br/>Product features<br/>- Feature one<br/><br/>${care}`, tags: [tag], options, variants, images, visible: true };
+  return { id, title, description: `Supplier description for ${title.split(' | ')[0]} (${id.slice(-4)}), long enough to become a search description without help.<br/><br/>Product features<br/>- Feature one<br/><br/>${care}`, tags: [tag], options, variants, images, visible: true };
 });
 module.exports = { catalog };

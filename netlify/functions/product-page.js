@@ -226,7 +226,8 @@ function renderProductPage(p, selectedVariantId, allProducts) {
   const gender = audienceGender(p.cleanTitle);
   const meaning = meaningFor(p.slug);
   const kind = p.category === 'hats' ? 'Christian Hat' : 'Christian T-Shirt';
-  const title = `${p.cleanTitle} — ${kind} | Christos.Fashion`;
+  const fullTitle = `${p.cleanTitle} — ${kind} | Christos.Fashion`;
+  const title = fullTitle.length <= 65 ? fullTitle : `${p.cleanTitle} | Christos.Fashion`;
   const parts = descriptionParts(p.description);
   const faqPairs = buildProductFaq(p, { colors, sizes, lo, hi, meaning, care: parts.care });
   const imageList = (selectedVariant?.images?.length ? selectedVariant.images : p.images && p.images.length ? p.images : [p.image]).filter(Boolean);

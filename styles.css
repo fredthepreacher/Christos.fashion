@@ -3985,3 +3985,6 @@ blockquote, .scripture { font-family: var(--font-display); font-style: italic; }
 .cart-qty-btn:disabled { opacity: .35; cursor: not-allowed; }
 /* The bag has its own total and shipping meter, so the toast steps aside. */
 body:has(.cart-drawer.open) .toast-wrap { display: none; }
+
+/* Links inside sentences need more than color to be seen as links. */
+main p > a:not(.btn):not(.link-arrow):not([class]), .faq-a-inner a:not(.btn), .policy-content a:not(.btn), #main-content p > a[style*="--gold"] { text-decoration: underline; text-underline-offset: 3px; }

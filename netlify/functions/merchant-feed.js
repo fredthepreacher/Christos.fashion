@@ -38,7 +38,7 @@ ${extraImages.map(img=>`<g:additional_image_link>${xml(img)}</g:additional_image
 <g:brand>Christos.Fashion</g:brand>
 <g:mpn>${xml(v.sku || id)}</g:mpn>
 <g:item_group_id>${xml(p.id)}</g:item_group_id>
-${color?`<g:color>${xml(color)}</g:color>`:''}
+${color?`<g:color>${xml(color.replace(/ \/ /g, '/'))}</g:color>`:''}
 ${size?`<g:size>${xml(size)}</g:size>`:''}
 <g:gender>${gender}</g:gender>
 <g:age_group>adult</g:age_group>

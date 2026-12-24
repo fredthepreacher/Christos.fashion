@@ -9,8 +9,11 @@ const PRODUCT_OVERRIDES = {
   },
   '6a431946030b9049f40d7dc5': {
     title: 'Jesus Saves Trucker Hat | Christian Snapback Cap',
+    // Printify calls this colorway "Black" after its brim and mesh, but the
+    // front panel is white. Say so everywhere a shopper or Google reads it.
+    optionNames: { 3739: 'White / Black' },
     description:
-      'Wear the boldest two words in history. The Jesus Saves trucker hat pairs a clean, structured foam front with a breathable mesh back — a classic snapback silhouette built for everyday wear. The design points to one message: Jesus saves. Wear it to church, on the job, at the gym, or anywhere a conversation might start.<br/><br/>' +
+      'Wear the boldest two words in history. The Jesus Saves trucker hat pairs a clean, structured white foam front with a black brim and breathable black mesh back — a classic snapback silhouette built for everyday wear. The design points to one message: Jesus saves. Wear it to church, on the job, at the gym, or anywhere a conversation might start.<br/><br/>' +
       'Product features<br/>' +
       '- 100% polyester foam front with nylon mesh back for all-day comfort<br/>' +
       '- One size fits most (22.8" / 58 cm) with adjustable snapback closure<br/>' +
@@ -174,6 +177,10 @@ function normalizeProduct(p) {
   const title = ov.title || p.title || 'Christos.Fashion Product';
   const description = ov.description || p.description || '';
   const enabledVariants = (p.variants || []).filter(v => v.is_enabled);
+  const optionNames = ov.optionNames || {};
+  const renamed = (p.options || []).flatMap(o => o.values || []).filter(v => optionNames[v.id]);
+  const variantTitle = v => renamed.reduce((t, o) => ((v.options || []).includes(o.id)
+    ? t.split(' / ').map(part => (part === o.title ? optionNames[o.id] : part)).join(' / ') : t), String(v.title || ''));
   const { galleryFor } = variantGalleries(p, enabledVariants);
   const usedValueIds = {};
   enabledVariants.forEach(v => (v.options || []).forEach(id => { usedValueIds[id] = true; }));
@@ -190,7 +197,7 @@ function normalizeProduct(p) {
     images: (p.images || []).slice(0, 6).map(i => i.src),
     variants: enabledVariants.map(v => ({
       id: v.id,
-      title: v.title,
+      title: variantTitle(v),
       price: v.price,
       sku: v.sku,
       options: v.options || [],
@@ -202,7 +209,7 @@ function normalizeProduct(p) {
       type: o.type,
       values: (o.values || [])
         .filter(v => usedValueIds[v.id])
-        .map(v => ({ id: v.id, title: v.title, colors: v.colors || null })),
+        .map(v => ({ id: v.id, title: optionNames[v.id] || v.title, colors: v.colors || null })),
     })).filter(o => o.values.length > 0),
     tags: p.tags || [],
     category,

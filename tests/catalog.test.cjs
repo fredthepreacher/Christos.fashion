@@ -78,6 +78,13 @@ test('feed: 98 in-stock items, each price, link and image match the landing page
   }
 });
 
+test('the Jesus Saves hat is described as white and black everywhere', async () => {
+  const hat = products.find(p => p.id === '6a431946030b9049f40d7dc5');
+  assert.equal(hat.variants[0].title, 'White / Black / One size');
+  const page = (await get(hat.productUrl)).body; assert.match(page, /comes in White \/ Black/); assert.match(page, /white foam front/);
+  assert.match((await feed.handler({ httpMethod: 'GET' })).body, /<g:color>White\/Black<\/g:color>/);
+});
+
 test('stale, malformed and unknown links never show the wrong product', async () => {
   const p = products[0];
   const stale = await get(p.productUrl, { variant: '999' });

@@ -46,7 +46,7 @@ const COLLECTIONS = {
     title: 'Faith over fear, <em>every day.</em>',
     intro: '“Faith Over Fear” comes from 2 Timothy 1:7 — <em>“For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind.”</em> The Christos.Fashion Faith Over Fear tee carries that verse as a daily decision in gold cross typography, in multiple colors and sizes. <a href="/guides/faith-over-fear-meaning.html">Read the meaning and the verses behind it</a>.',
     match: p => p.collections.includes('faith-over-fear'),
-    seoTitle: 'Faith Over Fear Shirt — Christian Tee (2 Timothy 1:7) | Christos.Fashion',
+    seoTitle: 'Faith Over Fear Shirt — Christian Tee | Christos.Fashion',
     seoDescription: 'The Faith Over Fear Christian t-shirt — gold cross typography inspired by 2 Timothy 1:7. Multiple colors, sizes XS–3XL, free US shipping on $50+.',
   },
   'jesus-saves': {
