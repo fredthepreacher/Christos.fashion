@@ -5,7 +5,7 @@
 // JavaScript (most AI answer engines) still see real product links.
 // ============================================================
 import './site.js';
-import { productCard, cleanTitle } from './product-card.js';
+import { productCard, cleanTitle, cdn } from './product-card.js';
 
 // The women's Built by Faith tee stays in the shop, but the homepage
 // leads with one of each message.
@@ -32,11 +32,32 @@ function therapyState(kind, eyebrow, body) {
   grid.innerHTML = `<div class="therapy-state" data-state="${kind}"><p class="eyebrow">${eyebrow}</p><p>${body}</p></div>`;
 }
 
+// Color tiles and the hat tile show the supplier's own mockups. A tile is only
+// filled when the catalog ties an image to that exact color and it is in stock;
+// otherwise it keeps the plain artwork already in the HTML.
+function liveTiles(products) {
+  const tee = products.find(p => p.id === '6a7fa2ef91b63b6be306c5d8');
+  document.querySelectorAll('[data-live-color]').forEach(tile => {
+    const color = tile.dataset.liveColor;
+    const v = tee?.variants.find(x => x.image && x.inStock !== false && ['exact', 'color'].includes(x.imageMatch) && x.title.split(' / ').includes(color));
+    if (!v) return;
+    const img = tile.querySelector('img');
+    img.src = cdn(v.image, 700);
+    img.alt = `Faith Over Fear tee in ${color}`;
+    tile.querySelector('span').textContent = color;
+    tile.href = `${tee.productUrl}?variant=${v.id}`;
+  });
+  const hatImg = document.querySelector('[data-live-hat]');
+  const cap = products.find(p => p.id === '6a74ff3f66dc31920b0a8001')?.variants.find(x => x.image && x.inStock !== false && x.imageMatch !== 'none');
+  if (hatImg && cap) hatImg.src = cdn(cap.image, 700);
+}
+
 fetch('/api/get-products')
   .then(res => (res.ok ? res.json() : Promise.reject(res.status)))
   .then(products => {
     if (!Array.isArray(products)) throw new Error('Bad products payload');
     window.__cfProducts = products;
+    liveTiles(products);
     const featuredGrid = document.getElementById('featured-grid');
     if (featuredGrid) render(featuredGrid, pickFeatured(products), 'Homepage Featured');
 

@@ -15,16 +15,18 @@
 //                                    stopped before it learned the outcome
 //                      released      Printify refused it; safe to try again
 //                      submitted     done (printify_order_id is set)
-//                      needs_review  unknown outcome too often; a person decides
+//                      needs_review  outcome unknown; a person decides
+//                      simulated     Stripe test mode; nothing was ordered
 //
-// Limits: this narrows duplicates to one case. If Printify created an order,
-// the reply was lost AND the order is still missing from Printify's list two
-// minutes later, a second order is possible.
+// After an unknown outcome this code never submits again. It keeps looking for
+// the order on every Stripe retry and, if Printify never shows one, leaves the
+// payment for a person. A late order is safe; a second one is not. To send it
+// again after checking Printify by hand, set fulfillment_state to "released"
+// on the payment in Stripe and resend the webhook event.
 // ============================================================
 const { randomUUID } = require('node:crypto');
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 const SETTLE_MS = 2 * 60 * 1000; // longer than any function can run
-const MAX_UNKNOWN = 2;           // unknown outcomes before a person must look
 const LOOKUP_PAGES = 5;          // Printify returns at most 10 orders a page
 
 const wait = reason => ({ action: 'wait', reason });
@@ -40,22 +42,18 @@ async function claimFulfillment(stripe, printify, intentId, now = Date.now()) {
     return done('Payment was refunded or disputed; not fulfilled');
   }
 
-  let unknown = Number(m.fulfillment_unknown) || 0;
-  if (m.fulfillment_state === 'needs_review') return wait('Needs manual review; not fulfilled automatically');
-  if (m.fulfillment_state === 'submitting') {
-    if (now - Number(m.fulfillment_at) < SETTLE_MS) return wait('Another delivery is working on this order');
-    // The earlier attempt never reported back. Look before trying again.
+  const review = m.fulfillment_state === 'needs_review';
+  if (review || m.fulfillment_state === 'submitting') {
+    if (!review && now - Number(m.fulfillment_at) < SETTLE_MS) return wait('Another delivery is working on this order');
+    // The earlier attempt never reported back. Look for its order; never resubmit.
     const order = await findPrintifyOrder(printify, intentId);
     if (order) {
       await recordOrder(stripe, intentId, order.id);
       return done('Order already exists in Printify');
     }
-    unknown += 1;
-    if (unknown > MAX_UNKNOWN) {
-      console.error('NEEDS REVIEW: repeated unknown Printify outcome for', intentId);
-      await stripe.paymentIntents.update(intentId, { metadata: { fulfillment_state: 'needs_review' } });
-      return wait('Needs manual review; not fulfilled automatically');
-    }
+    console.error('NEEDS REVIEW: paid, but Printify shows no order for', intentId);
+    if (!review) await stripe.paymentIntents.update(intentId, { metadata: { fulfillment_state: 'needs_review' } });
+    return wait('Needs manual review; not fulfilled automatically');
   }
 
   const attempt = (Number(m.fulfillment_attempt) || 0) + 1;
@@ -64,7 +62,6 @@ async function claimFulfillment(stripe, printify, intentId, now = Date.now()) {
       fulfillment_state: 'submitting',
       fulfillment_attempt: String(attempt),
       fulfillment_at: String(now),
-      fulfillment_unknown: String(unknown),
       fulfillment_claim: randomUUID(),
     } }, { idempotencyKey: `cf_fulfill_${intentId}_${attempt}` });
   } catch (err) {
@@ -74,7 +71,8 @@ async function claimFulfillment(stripe, printify, intentId, now = Date.now()) {
   return { action: 'submit' };
 }
 
-async function findPrintifyOrder({ apiKey, shopId }, intentId) {
+async function findPrintifyOrder({ apiKey, shopId, simulated }, intentId) {
+  if (simulated) return null;
   for (let page = 1; page <= LOOKUP_PAGES; page++) {
     const res = await fetch(`${PRINTIFY_BASE}/shops/${shopId}/orders.json?limit=10&page=${page}`, { headers: { Authorization: `Bearer ${apiKey}` } });
     // Without an answer it is safer to wait than to risk a second order.
@@ -90,9 +88,9 @@ async function findPrintifyOrder({ apiKey, shopId }, intentId) {
 
 // The order exists from here on, so a failed write is logged and never
 // retried by submitting again: the claim stays open and is reconciled.
-async function recordOrder(stripe, intentId, orderId) {
+async function recordOrder(stripe, intentId, orderId, state = 'submitted') {
   try {
-    await stripe.paymentIntents.update(intentId, { metadata: { fulfillment_state: 'submitted', printify_order_id: String(orderId) } });
+    await stripe.paymentIntents.update(intentId, { metadata: { fulfillment_state: state, printify_order_id: String(orderId) } });
   } catch (err) {
     console.error('Could not record Printify order on', intentId, err.message);
   }

@@ -16,7 +16,7 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { isConfigured, buildUserData, sendServerEvent } = require('../lib/meta-capi');
 const { parseLineItems, shippingFromIntent, LINE_ITEMS_KEY, LEGACY_LINE_ITEMS_KEY } = require('../lib/order-metadata');
-const { isPreview } = require('../lib/runtime');
+const { isPreview, isLiveStripeKey } = require('../lib/runtime');
 const { claimFulfillment, findPrintifyOrder, recordOrder, releaseClaim } = require('../lib/fulfillment');
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 
@@ -54,9 +54,11 @@ exports.handler = async (event) => {
 
   // Real garments are printed and posted from here on. Only a live payment
   // arriving at the production deploy may do that. A Stripe test-mode payment
-  // or a preview deploy is acknowledged and goes no further.
-  if (stripeEvent.livemode !== true || isPreview(event)) {
-    console.log('Fulfillment skipped (test mode or preview) for', intent.id);
+  // runs the same checks and the same lock, then stops where Printify would be
+  // called. A live payment reaching a preview is acknowledged and left alone.
+  const simulated = stripeEvent.livemode !== true;
+  if (simulated ? isLiveStripeKey(process.env.STRIPE_SECRET_KEY) : isPreview(event)) {
+    console.log('Fulfillment skipped (test event on a live key, or preview) for', intent.id);
     return { statusCode: 200, body: 'Verified; fulfillment skipped outside live production' };
   }
 
@@ -94,7 +96,7 @@ exports.handler = async (event) => {
   // `claimed` turns true once this delivery owns the job; see fulfillment.js.
   let claimed = false;
   try {
-    const printify = { apiKey: PRINTIFY_API_KEY, shopId: PRINTIFY_SHOP_ID };
+    const printify = { apiKey: PRINTIFY_API_KEY, shopId: PRINTIFY_SHOP_ID, simulated };
     const claim = await claimFulfillment(stripe, printify, intent.id);
     if (claim.action !== 'submit') {
       console.log('Fulfillment', claim.action, 'for', intent.id, '-', claim.reason);
@@ -128,6 +130,12 @@ exports.handler = async (event) => {
         zip:        shipping.zip ?? '',
       },
     };
+
+    if (simulated) {
+      await recordOrder(stripe, intent.id, `simulated_${intent.id}`, 'simulated');
+      console.log('SIMULATED order for', intent.id, '-', printifyOrder.line_items.length, 'line items; Printify was not contacted');
+      return { statusCode: 200, body: JSON.stringify({ simulated: true, line_items: printifyOrder.line_items }) };
+    }
 
     const res = await fetch(
       `${PRINTIFY_BASE}/shops/${PRINTIFY_SHOP_ID}/orders.json`,

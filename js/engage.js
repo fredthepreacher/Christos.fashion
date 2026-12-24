@@ -291,11 +291,11 @@ function initVerseCard() {
 
 // ── "Find your message" quiz ──────────────────────────────────────
 const QUIZ = {
-  anxious: { title: 'Faith Over Fear', verse: '“What time I am afraid, I will trust in thee.” — Psalm 56:3', why: 'For the season when anxiety is loud. A daily reminder of who gets the final word.', href: '/collections/faith-over-fear', img: '/assets/designs/faith-over-fear.webp' },
+  anxious: { title: 'Faith Over Fear', verse: '“What time I am afraid, I will trust in thee.” — Psalm 56:3', why: 'For the season when anxiety is loud. A daily reminder of who gets the final word.', href: '/collections/faith-over-fear', img: '/assets/designs/faith-over-fear-clean.webp' },
   heavy: { title: 'The Therapy Collection', verse: '“Casting all your care upon him; for he careth for you.” — 1 Peter 5:7', why: 'For the weight nobody else can see. Scripture and prayer, worn where you can see them.', href: '/collections/therapy', img: '/assets/designs/prayer-is-my-therapy.webp' },
-  grind: { title: 'Pray. Work. Repeat.', verse: '“Whatsoever ye do, do it heartily, as to the Lord.” — Colossians 3:23', why: 'For builders, students and early risers who want faith and discipline in the same sentence.', href: '/collections/christian-shirts', img: '/assets/designs/pray-work-repeat.webp' },
-  comeback: { title: 'I Thought It Was Over', verse: '“All things work together for good to them that love God.” — Romans 8:28', why: 'For the chapter that looked finished — until God opened another door.', href: '/collections/christian-shirts', img: '/assets/designs/i-thought-it-was-over.webp' },
-  bold: { title: 'Jesus Saves', verse: '“Whosoever shall call upon the name of the Lord shall be saved.” — Romans 10:13', why: 'The Gospel in two words. For the believer ready to start the conversation.', href: '/collections/jesus-saves', img: '/assets/designs/jesus-saves-hat.webp' },
+  grind: { title: 'Pray. Work. Repeat.', verse: '“Whatsoever ye do, do it heartily, as to the Lord.” — Colossians 3:23', why: 'For builders, students and early risers who want faith and discipline in the same sentence.', href: '/collections/christian-shirts', img: '/assets/designs/pray-work-repeat-clean.webp' },
+  comeback: { title: 'I Thought It Was Over', verse: '“All things work together for good to them that love God.” — Romans 8:28', why: 'For the chapter that looked finished — until God opened another door.', href: '/collections/christian-shirts', img: '/assets/designs/i-thought-it-was-over-clean.webp' },
+  bold: { title: 'Jesus Saves', verse: '“Whosoever shall call upon the name of the Lord shall be saved.” — Romans 10:13', why: 'The Gospel in two words. For the believer ready to start the conversation.', href: '/collections/jesus-saves', img: '/assets/designs/jesus-saves-hat-clean.webp' },
 };
 function initQuiz() {
   document.querySelectorAll('[data-quiz]').forEach(q => {

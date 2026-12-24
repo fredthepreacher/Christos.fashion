@@ -222,6 +222,29 @@ test('a server error is treated as unknown: reconcile first, then stop for a per
   assert.equal(intents.get(i.id).metadata.fulfillment_state, 'needs_review');
   printify.create = 200; age(i); assert.equal((await deliver(i)).statusCode, 500); assert.equal(printifyOrders.length, 0);
 });
+test('an unknown outcome is never resubmitted, and an order that shows up late is adopted', async () => {
+  const i = await paidIntent([item(HAT, 84650)]); printify.create = 'lost'; await deliver(i); printify.create = 200;
+  const [hidden] = printifyOrders; printifyOrders = []; // Printify made it but does not list it yet
+  for (let n = 0; n < 5; n++) { age(i); assert.equal((await deliver(i)).statusCode, 500); }
+  assert.equal(printifyOrders.length, 0); assert.equal(intents.get(i.id).metadata.fulfillment_state, 'needs_review');
+  printifyOrders = [hidden]; assert.equal((await deliver(i)).statusCode, 200);
+  assert.equal(printifyOrders.length, 1); assert.equal(intents.get(i.id).metadata.printify_order_id, hidden.id);
+});
+test('a person can release a reviewed payment, and it is sent once', async () => {
+  const i = await paidIntent(); printify.create = 500; await deliver(i); age(i); await deliver(i); printify.create = 200;
+  intents.get(i.id).metadata.fulfillment_state = 'released';
+  await Promise.all([deliver(i), deliver(i)]); assert.equal(printifyOrders.length, 1);
+});
+test('a Stripe test payment is simulated end to end without contacting Printify', async () => {
+  const i = await paidIntent([item(HAT, 84650, 2)]); const before = global.fetch; let calls = 0; global.fetch = async () => { calls++; throw new Error('no network'); };
+  for (const host of ['deploy-preview-3--christfashion.netlify.app', 'christos.fashion']) {
+    const r = await deliver(i, { livemode: false, host }); assert.equal(r.statusCode, 200);
+    if (host.startsWith('deploy')) assert.deepEqual(JSON.parse(r.body).line_items.map(l => [l.variant_id, l.quantity]), [[84650, 2]]);
+  }
+  global.fetch = before; assert.equal(calls, 0); assert.equal(intents.get(i.id).metadata.fulfillment_state, 'simulated');
+  const j = await paidIntent(); process.env.STRIPE_SECRET_KEY = 'sk_live_x';
+  assert.equal((await deliver(j, { livemode: false })).statusCode, 200); assert.equal(intents.get(j.id).metadata.fulfillment_state, undefined);
+});
 test('nothing is sent to Printify if the claim cannot be made', async () => {
   const i = await paidIntent(); stripeDown = true; assert.equal((await deliver(i)).statusCode, 500); assert.equal(printifyOrders.length, 0);
 });

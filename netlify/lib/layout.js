@@ -20,9 +20,9 @@ const FLAT_SHIPPING_CENTS = 599;
 
 const COLLECTION_LINKS = [
   ['/collections/therapy', 'The Therapy Collection', 'Scripture & prayer statement caps', '/assets/designs/scripture-is-my-therapy.webp'],
-  ['/collections/faith-over-fear', 'Faith Over Fear', 'Choose what gets the final word', '/assets/designs/faith-over-fear.webp'],
-  ['/collections/jesus-saves', 'Jesus Saves', 'The Gospel in two words', '/assets/designs/jesus-saves-hat.webp'],
-  ['/collections/christian-shirts', 'Christian Shirts', 'Graphic tees, XS–5XL', '/assets/designs/built-by-faith.webp'],
+  ['/collections/faith-over-fear', 'Faith Over Fear', 'Choose what gets the final word', '/assets/designs/faith-over-fear-clean.webp'],
+  ['/collections/jesus-saves', 'Jesus Saves', 'The Gospel in two words', '/assets/designs/jesus-saves-hat-clean.webp'],
+  ['/collections/christian-shirts', 'Christian Shirts', 'Graphic tees, XS–5XL', '/assets/designs/built-by-faith-clean.webp'],
   ['/collections/christian-hats', 'Christian Hats', 'Truckers & embroidered caps', '/assets/designs/prayer-is-my-therapy.webp'],
 ];
 
@@ -57,7 +57,7 @@ function headAssets() {
   return [
     '<link rel="preload" href="/assets/fonts/inter-tight-var.woff2" as="font" type="font/woff2" crossorigin>',
     '<link rel="preload" href="/assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>',
-    '<link rel="stylesheet" href="/styles.css?v=6.1">',
+    '<link rel="stylesheet" href="/styles.css?v=6.2">',
     '<link rel="icon" href="/favicon.ico" sizes="48x48">',
     '<link rel="icon" href="/assets/brand/favicon-32.png" type="image/png" sizes="32x32">',
     '<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">',
@@ -68,7 +68,7 @@ function headAssets() {
 
 // Social meta. `image` defaults to the branded 1200×630 card.
 function socialMeta({ title, description, url, image, type }) {
-  const img = image || `${SITE}/assets/brand/og-default.jpg`;
+  const img = image || `${SITE}/assets/brand/og-default-v2.jpg`;
   return [
     `<meta property="og:type" content="${esc(type || 'website')}">`,
     `<meta property="og:site_name" content="Christos.Fashion">`,
@@ -196,7 +196,7 @@ function organizationNode() {
     alternateName: ['Christos Fashion', 'Christ Clothing'],
     url: `${SITE}/`,
     logo: { '@type': 'ImageObject', url: `${SITE}/assets/brand/logo-144.png`, width: 208, height: 144 },
-    image: `${SITE}/assets/brand/og-default.jpg`,
+    image: `${SITE}/assets/brand/og-default-v2.jpg`,
     slogan: 'Wear Your Faith Boldly',
     description: 'Christos.Fashion is a US-based Christian apparel brand making made-to-order faith shirts and hats — including Faith Over Fear, Jesus Saves and the Therapy Collection — for believers who want to wear their faith in everyday life.',
     email: 'hello@christos.fashion',

@@ -8,13 +8,13 @@
 // ============================================================
 const MEANINGS = [
   {
-    key: 'faith-over-fear', name: 'Faith Over Fear', art: '/assets/designs/faith-over-fear.webp',
+    key: 'faith-over-fear', name: 'Faith Over Fear', art: '/assets/designs/faith-over-fear-clean.webp',
     verse: 'For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind.', ref: '2 Timothy 1:7',
     summary: '“Faith Over Fear” is shorthand for 2 Timothy 1:7: fear may show up first, but it is not the spirit God gives. The shirt is a daily decision to let trust in God — not anxiety — have the final word.',
     guide: '/guides/faith-over-fear-meaning.html',
   },
   {
-    key: 'jesus-saves', name: 'Jesus Saves', art: '/assets/designs/jesus-saves-hat.webp',
+    key: 'jesus-saves', name: 'Jesus Saves', art: '/assets/designs/jesus-saves-hat-clean.webp',
     verse: 'For whosoever shall call upon the name of the Lord shall be saved.', ref: 'Romans 10:13',
     summary: '“Jesus Saves” is the Gospel in two words: salvation comes through Jesus Christ — His death and resurrection — and it is offered to anyone who calls on Him.',
     guide: '/guides/jesus-saves-meaning.html',
@@ -32,7 +32,7 @@ const MEANINGS = [
     guide: '/guides/scripture-is-my-therapy-meaning.html',
   },
   {
-    key: 'pray-work-repeat', name: 'Pray. Work. Repeat.', art: '/assets/designs/pray-work-repeat.webp',
+    key: 'pray-work-repeat', name: 'Pray. Work. Repeat.', art: '/assets/designs/pray-work-repeat-clean.webp',
     verse: 'And whatsoever ye do, do it heartily, as to the Lord, and not unto men.', ref: 'Colossians 3:23',
     summary: '“Pray. Work. Repeat.” is a daily rhythm: start with God, work with excellence as unto the Lord (Colossians 3:23), and do it again tomorrow.',
     guide: '/guides/pray-work-repeat-meaning.html',
@@ -44,13 +44,13 @@ const MEANINGS = [
     guide: '/guides/pray-work-repeat-meaning.html',
   },
   {
-    key: 'built-by-faith', name: 'Built by Faith', art: '/assets/designs/built-by-faith.webp',
+    key: 'built-by-faith', name: 'Built by Faith', art: '/assets/designs/built-by-faith-clean.webp',
     verse: 'For we walk by faith, not by sight.', ref: '2 Corinthians 5:7',
     summary: '“Built by Faith” is a testimony: whatever you have become was built one step of trust at a time — walking by faith, not by sight (2 Corinthians 5:7).',
     guide: '/guides/what-is-christian-streetwear.html',
   },
   {
-    key: 'i-thought-it-was-over', name: 'I Thought It Was Over', art: '/assets/designs/i-thought-it-was-over.webp',
+    key: 'i-thought-it-was-over', name: 'I Thought It Was Over', art: '/assets/designs/i-thought-it-was-over-clean.webp',
     verse: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.', ref: 'Romans 8:28',
     summary: '“I Thought It Was Over — God Had Other Plans” is a comeback testimony: the chapter that looked finished was not the end of the story (Romans 8:28).',
     guide: '/guides/',
