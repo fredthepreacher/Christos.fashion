@@ -6,7 +6,11 @@ const { catalog } = require('./fixtures.cjs');
 
 const RealStripe = require('stripe');
 const real = new RealStripe('sk_test_offline');
-let intents, creates, printifyOrders, printify;
+let intents, creates, printifyOrders, printify, keys, stripeDown;
+const tick = () => new Promise(r => setTimeout(r, Math.random() * 4));
+const HOUR = 3600e3;
+// Pretends the earlier attempt started an hour ago, so it counts as settled.
+const age = i => { intents.get(i.id).metadata.fulfillment_at = String(Date.now() - HOUR); };
 const fakeStripe = () => ({
   webhooks: real.webhooks,
   paymentIntents: {
@@ -20,8 +24,18 @@ const fakeStripe = () => ({
       intents.set(id, intent);
       return intent;
     },
-    async retrieve(id) { const i = intents.get(id); if (!i) throw new Error('No such payment_intent'); return i; },
-    async update(id, { metadata }) { Object.assign(intents.get(id).metadata, metadata); return intents.get(id); },
+    // Copies, like the real API: a caller never sees later changes.
+    async retrieve(id) { await tick(); const i = intents.get(id); if (!i) throw new Error('No such payment_intent'); return structuredClone(i); },
+    async update(id, params, options) {
+      await tick();
+      // Stripe's documented rule: same key + same parameters replays the first
+      // result; same key + different parameters is an error.
+      const key = options && options.idempotencyKey, sent = JSON.stringify(params);
+      if (key && keys.has(key)) { if (keys.get(key) !== sent) throw Object.assign(new Error('Keys for idempotent requests can only be used with the same parameters'), { type: 'StripeIdempotencyError' }); return structuredClone(intents.get(id)); }
+      if (key) keys.set(key, sent);
+      if (stripeDown) throw new Error('stripe down');
+      Object.assign(intents.get(id).metadata, params.metadata); return structuredClone(intents.get(id));
+    },
   },
 });
 require.cache[require.resolve('stripe')].exports = fakeStripe;
@@ -34,19 +48,20 @@ const hook = require('../netlify/functions/stripe-webhook');
 const status = require('../netlify/functions/payment-status');
 
 beforeEach(() => {
-  intents = new Map(); creates = []; printifyOrders = []; printify = { create: 200, list: 200, product: 200 };
+  intents = new Map(); keys = new Map(); stripeDown = false; creates = []; printifyOrders = []; printify = { create: 200, list: 200, product: 200 };
   process.env.STRIPE_SECRET_KEY = 'sk_test_offline';
   global.fetch = async (url, opts = {}) => {
     const u = String(url);
     assert.ok(u.startsWith('https://api.printify.com/'), 'unexpected network call: ' + u);
     const reply = (code, body) => ({ ok: code < 300, status: code, json: async () => body, text: async () => JSON.stringify(body) });
+    await tick();
     if (u.includes('/orders.json') && opts.method === 'POST') {
       const order = { id: 'ord_' + (printifyOrders.length + 1), ...JSON.parse(opts.body) };
       if (printify.create === 200 || printify.create === 'lost') printifyOrders.unshift(order);
       if (printify.create === 'lost') throw new Error('socket hang up');
       return reply(printify.create, printify.create === 200 ? order : { message: 'failed' });
     }
-    if (u.includes('/orders.json')) return reply(printify.list, { data: printifyOrders });
+    if (u.includes('/orders.json')) { const page = Number(/page=(\d+)/.exec(u)?.[1] || 1); return reply(printify.list, { data: printifyOrders.slice((page - 1) * 10, page * 10) }); }
     if (printify.product !== 200) return reply(printify.product, {});
     const p = catalog.find(x => u.includes(x.id));
     return p ? reply(200, p) : reply(404, {});
@@ -86,8 +101,28 @@ test('quantity is refused, never silently changed', async () => {
   assert.equal((await call({ items: [item(HAT, 84650, 6), item(HAT, 84650, 6)] })).code, 400);
   assert.equal((await call({ items: [item(HAT, 84650, 10)] })).body.subtotalCents, 23310);
 });
+test('oversized carts are refused, never trimmed', async () => {
+  const tees = catalog[0].variants.map(v => item(FOF, v.id));
+  assert.equal((await call({ items: tees.slice(0, 11) })).body.code, 'too_many_lines');
+  assert.equal((await call({ items: Array(60).fill(item(HAT, 84650)) })).code, 400);
+  assert.equal((await call({ items: tees.slice(0, 6).map(t => ({ ...t, quantity: 9 })) })).body.code, 'too_many_units');
+  assert.equal((await call({ items: tees.slice(0, 5).map(t => ({ ...t, quantity: 10 })) })).code, 200);
+  assert.equal((await call({ items: [null] })).code, 400); assert.equal((await call({ items: { 0: item(HAT, 84650) } })).code, 400);
+  assert.equal((await call({ items: [item(HAT, 84650)], pad: 'x'.repeat(30000) })).code, 413);
+  assert.equal(creates.length, 1);
+  assert.ok(creates[0].params.metadata.line_items_v2.length <= 500);
+});
+test('ten different items fit in Stripe metadata and survive the round trip', async () => {
+  const lines = catalog[0].variants.slice(0, 10).map(v => item(FOF, v.id)); const i = await paidIntent(lines); await deliver(i);
+  assert.deepEqual(printifyOrders[0].line_items.map(l => l.variant_id), lines.map(l => l.variantId));
+});
+test('state codes: 50 states and DC only, any case', async () => {
+  for (const st of ['ZZ', 'PR', 'AE', 'XX']) assert.equal((await call({ items: [item(HAT, 84650)], shipping: { ...ship, state: st } })).code, 400, st);
+  for (const st of ['dc', 'AK', 'hi']) assert.equal((await call({ items: [item(HAT, 84650)], shipping: { ...ship, state: st } })).code, 200, st);
+  assert.equal(creates.at(-1).params.shipping.address.state, 'HI');
+});
 test('address validation', async () => {
-  for (const bad of [{ email: 'nope' }, { state: 'Florida' }, { zip: '123' }, { country: 'CA' }, { name: ' ' }]) {
+  for (const bad of [{ email: 'nope' }, { state: 'Florida' }, { zip: '123' }, { country: 'CA' }, { name: ' ' }, { name: 'x'.repeat(500) }, { city: { a: 1 } }, { address1: 'a\nb' }]) {
     assert.equal((await call({ items: [item(HAT, 84650)], shipping: { ...ship, ...bad } })).code, 400, JSON.stringify(bad));
   }
 });
@@ -137,7 +172,7 @@ test('repeat deliveries do not print twice, even if the first reply was lost', a
   assert.equal(printifyOrders.length, 1);
   printifyOrders = []; const j = await paidIntent([item(HAT, 84650)]);
   printify.create = 'lost'; assert.equal((await deliver(j)).statusCode, 500);
-  printify.create = 200; assert.equal((await deliver(j)).statusCode, 200);
+  printify.create = 200; assert.equal((await deliver(j)).statusCode, 500, 'too soon to know'); age(j); assert.equal((await deliver(j)).statusCode, 200);
   assert.equal(printifyOrders.length, 1);
 });
 test('forged or altered events are rejected', async () => {
@@ -154,12 +189,47 @@ test('failed, canceled, test-mode, preview and unrelated payments never reach Pr
   assert.equal((await deliver({ id: 'pi_invoice', metadata: {} })).statusCode, 200);
   assert.equal(printifyOrders.length, 0);
 });
-test('a Printify failure asks Stripe to retry, and the retry succeeds', async () => {
+test('simultaneous deliveries create one order (25 rounds of 6 at once)', async () => {
+  for (let round = 0; round < 25; round++) {
+    printifyOrders = []; intents.clear(); keys.clear(); const i = await paidIntent([item(HAT, 84650)]);
+    const codes = (await Promise.all(Array.from({ length: 6 }, () => deliver(i)))).map(r => r.statusCode);
+    assert.equal(printifyOrders.length, 1); assert.ok(codes.includes(200));
+    assert.equal((await deliver(i)).statusCode, 200); assert.equal(printifyOrders.length, 1);
+  }
+});
+test('simultaneous retries after a lost reply still leave one order', async () => {
+  const i = await paidIntent([item(HAT, 84650)]);
+  printify.create = 'lost'; await Promise.all([deliver(i), deliver(i), deliver(i)]); assert.equal(printifyOrders.length, 1);
+  printify.create = 200; age(i); await Promise.all([deliver(i), deliver(i), deliver(i)]); assert.equal(printifyOrders.length, 1);
+  assert.equal(intents.get(i.id).metadata.fulfillment_state, 'submitted');
+});
+test('an earlier order is found even with 30 newer ones above it', async () => {
+  const i = await paidIntent([item(HAT, 84650)]); printify.create = 'lost'; await deliver(i); printify.create = 200;
+  for (let n = 0; n < 30; n++) printifyOrders.unshift({ id: 'other' + n });
+  age(i); assert.equal((await deliver(i)).statusCode, 200); assert.equal(printifyOrders.length, 31);
+});
+test('a refused order is released and can be retried at once', async () => {
   const i = await paidIntent();
-  printify.create = 500; assert.equal((await deliver(i)).statusCode, 500);
-  printify.create = 200; printify.list = 500; assert.equal((await deliver(i)).statusCode, 500);
-  printify.list = 200; assert.equal((await deliver(i)).statusCode, 200);
-  assert.equal(printifyOrders.length, 1);
+  printify.create = 400; assert.equal((await deliver(i)).statusCode, 500);
+  assert.equal(intents.get(i.id).metadata.fulfillment_state, 'released');
+  printify.create = 200; assert.equal((await deliver(i)).statusCode, 200); assert.equal(printifyOrders.length, 1);
+});
+test('a server error is treated as unknown: reconcile first, then stop for a person', async () => {
+  const i = await paidIntent(); printify.create = 500;
+  assert.equal((await deliver(i)).statusCode, 500);
+  printify.list = 500; age(i); assert.equal((await deliver(i)).statusCode, 500); printify.list = 200;
+  for (let n = 0; n < 4; n++) { age(i); assert.equal((await deliver(i)).statusCode, 500); }
+  assert.equal(intents.get(i.id).metadata.fulfillment_state, 'needs_review');
+  printify.create = 200; age(i); assert.equal((await deliver(i)).statusCode, 500); assert.equal(printifyOrders.length, 0);
+});
+test('nothing is sent to Printify if the claim cannot be made', async () => {
+  const i = await paidIntent(); stripeDown = true; assert.equal((await deliver(i)).statusCode, 500); assert.equal(printifyOrders.length, 0);
+});
+test('refunded, underpaid and wrong-currency payments are not fulfilled', async () => {
+  const a = await paidIntent(); intents.get(a.id).latest_charge = { refunded: true, amount_refunded: a.amount }; assert.equal((await deliver(a)).statusCode, 200);
+  const b = await paidIntent(); assert.equal((await deliver({ ...b, amount_received: 100 })).statusCode, 500);
+  const c = await paidIntent(); assert.equal((await deliver({ ...c, currency: 'jpy' })).statusCode, 500);
+  assert.equal(printifyOrders.length, 0);
 });
 test('the success page only gets a purchase for a payment that succeeded', async () => {
   const i = await paidIntent();

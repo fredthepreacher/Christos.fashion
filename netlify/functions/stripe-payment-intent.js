@@ -29,10 +29,21 @@ const PRINTIFY_BASE = 'https://api.printify.com/v1';
 const SHIPPING_COST_CENTS = 599; // $5.99
 const FREE_SHIPPING_THRESHOLD_CENTS = 5000; // $50.00
 const MAX_QUANTITY = 10; // per variant; mirrored by MAX_QTY in js/cart.js
+const MAX_LINES = 10;    // distinct variants per order (Stripe metadata must fit them)
+const MAX_UNITS = 50;    // pieces per order; bigger orders go through a group quote
+const MAX_BODY_BYTES = 20000;
+
+// Checkout ships to the 50 states and DC. Anything else would be accepted by
+// Stripe and only fail, or cost more, after the shopper has paid.
+const US_STATES = new Set(('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ ' +
+  'NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY').split(' '));
+const FIELD_LIMITS = { name: 100, email: 254, phone: 30, address1: 120, address2: 120, city: 80, state: 2, zip: 10 };
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return cors(204, '');
   if (event.httpMethod !== 'POST') return cors(405, JSON.stringify({ error: 'Method not allowed' }));
+
+  if (Buffer.byteLength(event.body || '') > MAX_BODY_BYTES) return cors(413, JSON.stringify({ error: 'That order is too large to process.' }));
 
   let body;
   try {
@@ -47,10 +58,17 @@ exports.handler = async (event) => {
     return cors(400, JSON.stringify({ error: 'Cart is empty' }));
   }
 
+  // Refuse an oversized cart outright. Dropping the extra lines would charge
+  // for a different order than the one on screen.
+  if (rawItems.length > MAX_LINES) {
+    return cors(400, JSON.stringify({ error: `Please keep to ${MAX_LINES} different items per order, or request a group quote.`, code: 'too_many_lines' }));
+  }
+
   // Only identifiers and a quantity are read from the browser. Any price,
   // currency or shipping amount it sends is ignored.
   const merged = new Map();
-  for (const raw of rawItems.slice(0, 50)) {
+  let units = 0;
+  for (const raw of rawItems) {
     const productId = String((raw && raw.productId) || '');
     const variantId = Number(raw && raw.variantId);
     const quantity = Number(raw && raw.quantity);
@@ -66,11 +84,12 @@ exports.handler = async (event) => {
       return cors(400, JSON.stringify({ error: `Please choose between 1 and ${MAX_QUANTITY} of each item. For larger orders, request a group quote.`, code: 'quantity_limit' }));
     }
     merged.set(key, { productId, variantId, quantity: total });
+    units += quantity;
+  }
+  if (units > MAX_UNITS) {
+    return cors(400, JSON.stringify({ error: `Orders of more than ${MAX_UNITS} pieces need a group quote. Please contact us.`, code: 'too_many_units' }));
   }
   const items = [...merged.values()];
-  if (items.length > 10) {
-    return cors(400, JSON.stringify({ error: 'Too many distinct items in one order' }));
-  }
 
   // Validate shipping server-side before accepting payment. Client-side validation
   // improves UX, but it cannot be trusted for fulfillment-critical data.
@@ -158,7 +177,7 @@ exports.handler = async (event) => {
           line1: shipping.address1,
           line2: shipping.address2 || undefined,
           city: shipping.city,
-          state: shipping.state,
+          state: shipping.state.trim().toUpperCase(),
           postal_code: shipping.zip,
           country: 'US',
         },
@@ -217,7 +236,12 @@ function validateUSShipping(shipping) {
   }
   if (String(shipping.country || 'US').toUpperCase() !== 'US') return 'Checkout is currently available for U.S. delivery only';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(shipping.email).trim())) return 'Enter a valid email address';
-  if (!/^[A-Za-z]{2}$/.test(String(shipping.state).trim())) return 'Enter a valid two-letter U.S. state code';
+  for (const [key, max] of Object.entries(FIELD_LIMITS)) {
+    const value = shipping[key];
+    if (value == null) continue;
+    if (typeof value !== 'string' || value.length > max || /[\u0000-\u001f]/.test(value)) return `Please check this shipping field: ${key}`;
+  }
+  if (!US_STATES.has(shipping.state.trim().toUpperCase())) return 'Enter a two-letter code for a U.S. state or DC. For military addresses or U.S. territories, contact us first.';
   if (!/^\d{5}(-\d{4})?$/.test(String(shipping.zip).trim())) return 'Enter a valid U.S. ZIP code';
   return '';
 }

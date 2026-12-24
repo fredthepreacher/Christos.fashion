@@ -17,6 +17,7 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { isConfigured, buildUserData, sendServerEvent } = require('../lib/meta-capi');
 const { parseLineItems, shippingFromIntent, LINE_ITEMS_KEY, LEGACY_LINE_ITEMS_KEY } = require('../lib/order-metadata');
 const { isPreview } = require('../lib/runtime');
+const { claimFulfillment, findPrintifyOrder, recordOrder, releaseClaim } = require('../lib/fulfillment');
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 
 exports.handler = async (event) => {
@@ -83,14 +84,23 @@ exports.handler = async (event) => {
     return { statusCode: 500, body: 'Missing fulfillment metadata; retry requested' };
   }
 
+  // The amount Stripe collected must cover what this order was priced at.
+  const expected = Number(metadata.subtotal) + Number(metadata.shipping_cost);
+  if (intent.currency !== 'usd' || (Number.isFinite(expected) && Number(intent.amount_received) < expected)) {
+    console.error('NEEDS REVIEW: amount or currency mismatch on', intent.id);
+    return { statusCode: 500, body: 'Payment does not match the order; not fulfilled' };
+  }
+
+  // `claimed` turns true once this delivery owns the job; see fulfillment.js.
+  let claimed = false;
   try {
-    // Stripe can deliver the same event more than once. If this payment
-    // already has a Printify order, stop here instead of printing it twice.
-    const existing = await findExistingOrder(intent, { PRINTIFY_API_KEY, PRINTIFY_SHOP_ID });
-    if (existing) {
-      console.log('Duplicate delivery ignored for', intent.id);
-      return { statusCode: 200, body: 'Order already exists in Printify' };
+    const printify = { apiKey: PRINTIFY_API_KEY, shopId: PRINTIFY_SHOP_ID };
+    const claim = await claimFulfillment(stripe, printify, intent.id);
+    if (claim.action !== 'submit') {
+      console.log('Fulfillment', claim.action, 'for', intent.id, '-', claim.reason);
+      return { statusCode: claim.action === 'done' ? 200 : 500, body: claim.reason };
     }
+    claimed = true;
 
     // Build the Printify order payload
     // Docs: https://developers.printify.com/#create-a-new-order
@@ -133,26 +143,23 @@ exports.handler = async (event) => {
 
     if (!res.ok) {
       const text = await res.text();
-      console.error('Printify order creation failed:', res.status, text);
-      // A duplicate external_id can occur if Stripe retries after Printify accepted
-      // the order but the previous function response was interrupted. Treat that
-      // as fulfilled/idempotent; otherwise return non-2xx so Stripe retries.
-      if ((res.status === 409 || res.status === 422) && /external|duplicate|already/i.test(text)) {
+      console.error('Printify order creation failed:', res.status, text.slice(0, 500));
+      // A clear 4xx means no order exists, so the next delivery may submit
+      // again. Anything else is ambiguous: the claim stays open and the next
+      // delivery looks for the order in Printify before doing anything.
+      const refused = res.status >= 400 && res.status < 500 && ![408, 409, 422].includes(res.status);
+      const exists = !refused && await findPrintifyOrder(printify, intent.id);
+      if (exists) {
+        await recordOrder(stripe, intent.id, exists.id);
         return { statusCode: 200, body: 'Order already exists in Printify' };
       }
+      if (refused || res.status === 422) await releaseClaim(stripe, intent.id, `printify_${res.status}`);
       return { statusCode: 500, body: 'Printify order creation failed; retry requested' };
     }
 
     const order = await res.json();
     console.log('Printify order created:', order.id, '| Stripe:', intent.id);
-
-    // Record the order on the payment so a repeat delivery is recognised.
-    // The order is already placed, so a failure here is logged, not retried.
-    try {
-      await stripe.paymentIntents.update(intent.id, { metadata: { printify_order_id: String(order.id) } });
-    } catch (err) {
-      console.error('Could not record Printify order on', intent.id, err.message);
-    }
+    await recordOrder(stripe, intent.id, order.id);
 
     // Report the Purchase to Meta only now — after Stripe confirmed the payment
     // AND Printify accepted the order. Deliberately awaited (the function dies
@@ -161,26 +168,10 @@ exports.handler = async (event) => {
 
     return { statusCode: 200, body: JSON.stringify({ printifyOrderId: order.id }) };
   } catch (err) {
-    console.error('stripe-webhook order creation error:', err);
+    console.error('stripe-webhook order creation error:', claimed ? '(outcome unknown, will reconcile)' : '(before submission)', err.message);
     return { statusCode: 500, body: 'Temporary order creation error; retry requested' };
   }
 };
-
-// Looks for an order already created for this payment. The marker on the
-// PaymentIntent covers normal repeats. The Printify lookup covers a first
-// attempt that placed the order but stopped before writing the marker.
-async function findExistingOrder(intent, { PRINTIFY_API_KEY, PRINTIFY_SHOP_ID }) {
-  const fresh = await stripe.paymentIntents.retrieve(intent.id);
-  if (fresh && fresh.metadata && fresh.metadata.printify_order_id) return true;
-
-  const res = await fetch(`${PRINTIFY_BASE}/shops/${PRINTIFY_SHOP_ID}/orders.json?limit=10`, {
-    headers: { Authorization: `Bearer ${PRINTIFY_API_KEY}` },
-  });
-  // Without an answer it is safer to let Stripe retry than to risk a second order.
-  if (!res.ok) throw new Error(`Printify order lookup failed: ${res.status}`);
-  const page = await res.json();
-  return (page.data || []).some(order => JSON.stringify(order).includes(intent.id));
-}
 
 // ============================================================
 // Meta Conversions API — server-side Purchase
