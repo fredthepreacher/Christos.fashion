@@ -85,7 +85,7 @@
       </p>
       <div class="order-id" id="order-id-display"></div>
       <ol class="next-steps" id="next-steps" hidden aria-label="What happens next">
-        <li><strong>Now</strong><span>Your order goes to our print partner, Printify.</span></li>
+        <li><strong>Next</strong><span>We prepare your order for our print partner, Printify.</span></li>
         <li><strong>2–7 business days</strong><span>Your piece is printed just for you.</span></li>
         <li><strong>3–5 business days</strong><span>US transit — tracking arrives by email when fulfillment provides it.</span></li>
         <li><strong>Within 30 days of delivery</strong><span>Damaged, defective or misprinted? We make it right.</span></li>
@@ -123,7 +123,8 @@
     // "Order confirmed" is only ever shown after the server has confirmed it.
     function showState(state) {
       const copy = {
-        confirmed: ['Order Confirmed', 'Thank You!', 'Your payment went through and your order is on its way to our print partner, Printify. You’ll get a shipping email once your item is on its way.'],
+        confirmed: ['Payment Confirmed', 'Thank You!', 'Your payment went through. We’re preparing your order for our print partner, Printify. We’ll send a shipping email when your item is on its way.'],
+        test: ['Sandbox Payment Confirmed', 'Test payment verified', 'This was a Stripe sandbox test. No real money was charged and no production order was placed.'],
         unknown: ['Almost there', 'We’re confirming your order', 'We couldn’t confirm your payment on this page just yet. Please don’t pay again. Refresh in a minute, or contact us with the order ID below and we’ll check it for you.'],
         none: ['Nothing to show', 'No order here', 'This page shows an order right after checkout. If you’re looking for an order you placed, contact us and we’ll find it.'],
       }[state];
@@ -143,6 +144,11 @@
         });
         if (!res.ok) throw new Error('Payment verification failed');
         const server = await res.json();
+        if (typeof server.testMode !== 'boolean') throw new Error('Payment mode not verified');
+        if (server.testMode) {
+          showState('test');
+          return; // Sandbox payments must never record a marketing conversion.
+        }
         showState('confirmed');
 
         // The browser still holds the nicer product names and unit prices from
