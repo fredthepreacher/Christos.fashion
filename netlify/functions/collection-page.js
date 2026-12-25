@@ -226,7 +226,7 @@ document.getElementById('sort')?.addEventListener('change', e => {
   const sorted = v === 'featured' ? cards : cards.slice().sort((a, b) => (Number(a.dataset.price) - Number(b.dataset.price)) * (v === 'price-asc' ? 1 : -1));
   sorted.forEach(c => grid.appendChild(c));
 });
-window.addEventListener('cf-analytics-ready', () => window.cfTrack?.('view_item_list', { item_list_name: grid.dataset.listName }), { once: true });
+// List views are tracked once by engage.js, including when analytics config is delayed.
 </script>
 </body></html>`;
 }
