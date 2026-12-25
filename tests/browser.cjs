@@ -135,6 +135,28 @@ let pass = 0, fail = 0;
       await page.fill('#footer-email', 't@example.com'); await page.click('.footer-submit'); await page.waitForTimeout(400); assert.equal((await ev('newsletter_signup')).length, 1); assert.equal((await ev('generate_lead')).length, 0);
       await page.evaluate(() => document.addEventListener('click', e => e.preventDefault())); await page.locator('.product-card-main-link').first().click(); assert.equal((await ev('select_item')).length, 1);
     });
+    await run('delayed analytics config emits one populated collection list view', async ({ page, ev }) => {
+      // Delay the response until the collection module and its observers are ready.
+      // The old collection-level analytics-ready listener emitted a second empty list event.
+      let release;
+      const blocked = new Promise(resolve => { release = resolve; });
+      await page.route('**/api/public-config', async route => { await blocked; await route.continue(); });
+      try {
+        await page.goto(B + '/shop.html');
+        await page.waitForFunction(() => Boolean(window.CFEngage));
+        await page.locator('#collection-grid').scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+      } finally { release(); }
+      await page.waitForFunction(() => (window.dataLayer || []).some(a => a[0] === 'event' && a[1] === 'view_item_list' && a[2]?.items?.length === 9));
+      const events = await ev('view_item_list');
+      assert.equal(events.length, 1, 'one populated list event only');
+      assert.equal(events[0].item_list_name, 'Shop All');
+      assert.equal(events[0].items.length, 9);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.locator('#collection-grid').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      assert.equal((await ev('view_item_list')).length, 1, 'revisiting the list does not repeat the event');
+    });
     await run('declining tracking loads no tag and sends nothing', async ({ page }) => { const ext = []; page.on('request', r => { if (/google|facebook/.test(r.url())) ext.push(r.url()); }); await page.goto(B + FOF); await page.waitForTimeout(700); assert.deepEqual(ext, []); assert.equal(await page.evaluate(() => typeof window.gtag), 'undefined'); }, { consent: 'declined' });
     await run('every page: no script error, no sideways scroll, one H1, images have alt', async ({ page, shot }) => {
       for (const u of ['/', '/shop.html', '/collections/therapy', '/collections/christian-hats', FOF, '/about.html', '/faq.html', '/contact.html', '/shipping.html', '/returns.html', '/privacy.html', '/terms.html', '/guides/', '/guides/faith-over-fear-meaning.html', '/checkout.html', '/404.html']) {
