@@ -259,6 +259,10 @@ test('the success page only gets a purchase for a payment that succeeded', async
   const ask = order => status.handler({ httpMethod: 'GET', queryStringParameters: { order } });
   const ok = await ask(i.id); assert.equal(ok.statusCode, 200);
   assert.equal(JSON.parse(ok.body).value, i.amount / 100); assert.doesNotMatch(ok.body, /@|Miami|33101/);
+  assert.equal(JSON.parse(ok.body).testMode, true, 'non-live or unknown mode must not track purchases');
+  i.livemode = true; assert.equal(JSON.parse((await ask(i.id)).body).testMode, false);
+  const other = { ...i, id: 'pi_unrelated', metadata: {} }; intents.set(other.id, other);
+  assert.equal((await ask(other.id)).statusCode, 404, 'other Wavy Sites payments are not Christos orders');
   i.status = 'requires_payment_method'; assert.equal((await ask(i.id)).statusCode, 404);
   assert.equal((await ask('pi_nope')).statusCode, 404); assert.equal((await ask('<script>')).statusCode, 400);
 });
