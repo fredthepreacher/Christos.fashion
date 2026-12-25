@@ -36,9 +36,16 @@ exports.handler = async (event) => {
     // Same shared decoder the webhook uses, so the compact and legacy
     // encodings stay in agreement across every reader.
     const lineItems = parseLineItems(intent.metadata);
+    // Wavy Sites also receives payments for unrelated services in this account.
+    // Only a storefront payment with fulfillment line items can be a Christos order.
+    if (!lineItems.length || intent.currency !== 'usd') {
+      return response(404, JSON.stringify({ error: 'Confirmed payment not found' }));
+    }
 
     return response(200, JSON.stringify({
       orderId: intent.id,
+      // Fail closed: only an explicitly live Stripe payment is eligible for ads reporting.
+      testMode: intent.livemode !== true,
       value: Number(intent.amount_received || intent.amount || 0) / 100,
       currency: String(intent.currency || 'usd').toUpperCase(),
       items: lineItems.map(item => ({
