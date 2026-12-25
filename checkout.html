@@ -375,14 +375,23 @@
 
       const items = Cart.items();
       if (!items.length) return;
-      const track = () => window.cfTrack?.('begin_checkout', { currency: 'USD', value: Cart.subtotalCents() / 100, items: gaItems(items) });
-      document.readyState === 'complete' ? track() : window.addEventListener('load', track, { once: true });
-
       let key = LIVE_PUBLISHABLE_KEY;
       try {
-        const cfg = await fetch('/api/public-config').then(r => (r.ok ? r.json() : {}));
+        const cfg = await fetch('/api/public-config', { cache: 'no-store' }).then(r => (r.ok ? r.json() : {}));
+        if (cfg.checkoutPaused === true) {
+          $('pay-btn').disabled = true;
+          $('pay-btn').firstChild.textContent = 'Checkout temporarily paused ';
+          $('pay-amount').hidden = true;
+          $('stripe-card-element').closest('.field').hidden = true;
+          $('shipping-form').hidden = true;
+          showError('Checkout is temporarily paused while we prepare the shop for orders. You can still browse and save your bag. Please check back soon.');
+          return;
+        }
         if (/^pk_/.test(cfg.stripePublishableKey || '')) key = cfg.stripePublishableKey;
-      } catch { /* the live key is the default */ }
+      } catch { /* the payment endpoint still enforces the hold */ }
+
+      const track = () => window.cfTrack?.('begin_checkout', { currency: 'USD', value: Cart.subtotalCents() / 100, items: gaItems(items) });
+      document.readyState === 'complete' ? track() : window.addEventListener('load', track, { once: true });
 
       if (typeof Stripe !== 'function') {
         $('pay-btn').disabled = true;

@@ -72,6 +72,16 @@ let pass = 0, fail = 0;
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.cf_cart_v1).length), 1); await page.keyboard.press('Escape'); assert.equal(await page.locator('#cart-drawer.open').count(), 0);
     });
     await run('sticky button follows the selected price', async ({ page, shot }) => { await page.goto(B + FOF + '?variant=103522'); await page.waitForTimeout(400); await page.evaluate(() => window.scrollTo(0, 2600)); await page.waitForTimeout(600); assert.equal(await page.getAttribute('#pdp-sticky', 'aria-hidden'), 'false'); assert.equal(await page.textContent('#pdp-sticky-price'), '$32.27'); await shot('sticky'); });
+    await run('checkout hold keeps the bag and disables payment on phone and desktop', async ({ page, state, ev }) => {
+      await state({ checkoutPaused: true }); await bag(page, [HAT]); await page.goto(B + '/checkout.html');
+      await page.waitForSelector('#checkout-error:has-text("Checkout is temporarily paused")');
+      assert.ok(await page.isDisabled('#pay-btn'));
+      assert.match(await page.textContent('#pay-btn'), /temporarily paused/i);
+      assert.equal(await page.locator('#stripe-card-element').textContent(), '');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.cf_cart_v1).length), 1);
+      assert.equal((await state()).creates, 0);
+      assert.equal((await ev('begin_checkout')).length, 0);
+    });
     await run('purchase: one charge, confirmed page, purchase event once', async ({ page, state, ev, shot }) => {
       await bag(page, [HAT]); await page.goto(B + '/checkout.html'); await page.waitForTimeout(300);
       assert.equal(await page.textContent('#pay-amount'), '$29.30'); assert.equal((await ev('begin_checkout')).length, 1); await shot('checkout');

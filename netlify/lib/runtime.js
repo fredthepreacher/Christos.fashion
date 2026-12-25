@@ -28,4 +28,10 @@ function isPreview(event) {
 
 function isLiveStripeKey(key) { return /^(sk|rk)_live_/.test(String(key || '')); }
 
-module.exports = { hostOf, isPreviewHost, isPreview, isLiveStripeKey };
+// Production checkout is fail-closed until retail tax registration and calculation
+// have been reviewed. Explicitly enable only after the hold is approved for release.
+function isCheckoutPaused(event) {
+  return !isPreview(event) && process.env.CHRISTOS_CHECKOUT_ENABLED !== 'true';
+}
+
+module.exports = { hostOf, isPreviewHost, isPreview, isLiveStripeKey, isCheckoutPaused };
