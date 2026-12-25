@@ -82,6 +82,14 @@ let pass = 0, fail = 0;
       assert.doesNotMatch(JSON.stringify(await page.evaluate(() => dataLayer.map(a => Array.from(a)))), /example\.com|Test Shopper|33101/);
       await page.reload(); await page.waitForTimeout(1900); assert.equal((await ev('purchase')).length, 0); assert.equal(await page.evaluate(() => JSON.parse(localStorage.cf_cart_v1).length), 0);
     });
+    await run('sandbox checkout confirms test mode without recording a purchase', async ({ page, state, ev }) => {
+      await state({ testMode: true }); await bag(page, [HAT]); await page.goto(B + '/checkout.html'); await fill(page);
+      await page.click('#pay-btn'); await page.waitForURL(/order-success/); await page.waitForTimeout(1900);
+      assert.equal(await page.textContent('#success-title'), 'Test payment verified');
+      assert.match(await page.textContent('#success-copy'), /No real money was charged/);
+      assert.equal((await ev('purchase')).length, 0);
+      await page.reload(); await page.waitForTimeout(1900); assert.equal((await ev('purchase')).length, 0);
+    });
     await run('declined card, then retry: same payment, one success', async ({ page, state }) => {
       await bag(page, [HAT]); await page.goto(B + '/checkout.html'); await fill(page); await page.evaluate(() => { __pay.mode = 'decline'; });
       await page.click('#pay-btn'); await page.waitForSelector('#checkout-error:has-text("declined")'); assert.ok(await page.isEnabled('#pay-btn'));
