@@ -22,7 +22,7 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { createHash } = require('node:crypto');
 const { encodeLineItems, LINE_ITEMS_KEY } = require('../lib/order-metadata');
-const { isPreview, isLiveStripeKey } = require('../lib/runtime');
+const { isPreview, isLiveStripeKey, isCheckoutPaused } = require('../lib/runtime');
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 
 // Flat shipping cost in cents. Adjust or add logic for free-shipping threshold.
@@ -42,6 +42,9 @@ const FIELD_LIMITS = { name: 100, email: 254, phone: 30, address1: 120, address2
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return cors(204, '');
   if (event.httpMethod !== 'POST') return cors(405, JSON.stringify({ error: 'Method not allowed' }));
+  if (isCheckoutPaused(event)) {
+    return cors(503, JSON.stringify({ error: 'Checkout is temporarily paused. Please check back soon.', code: 'checkout_paused' }));
+  }
 
   if (Buffer.byteLength(event.body || '') > MAX_BODY_BYTES) return cors(413, JSON.stringify({ error: 'That order is too large to process.' }));
 
