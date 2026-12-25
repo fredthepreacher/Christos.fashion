@@ -85,8 +85,8 @@
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { dataLayer.push(arguments); };
     window.gtag('js', new Date());
-    if (config.ga4MeasurementId) window.gtag('config', config.ga4MeasurementId, { anonymize_ip: true });
-    if (config.googleAdsId) window.gtag('config', config.googleAdsId);
+    if (config.ga4MeasurementId) window.gtag('config', config.ga4MeasurementId, { anonymize_ip: true, allow_ad_personalization_signals: false, allow_google_signals: false });
+    if (config.googleAdsId) window.gtag('config', config.googleAdsId, { allow_ad_personalization_signals: false });
     const s = document.createElement('script');
     s.async = true;
     s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(primaryId);
@@ -162,7 +162,7 @@
       order_id: p.transaction_id || '',
     }],
     generate_lead: p => ['Lead', {
-      content_name: p.content_name || 'Newsletter',
+      content_name: p.content_name || 'Group order inquiry',
       value: num(p.value),
       currency: p.currency || 'USD',
     }],

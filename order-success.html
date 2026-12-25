@@ -4,11 +4,32 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Order Confirmed — Christos.Fashion</title>
+<!-- cf:head -->
+<link rel="preload" href="/assets/fonts/inter-tight-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css?v=6.2">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#0b0a09">
+<!-- /cf:head -->
+<!-- cf:social {"title": "Order Confirmed — Christos.Fashion", "description": "", "url": ""} -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Christos.Fashion">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="">
+<meta property="og:title" content="Order Confirmed — Christos.Fashion">
+<meta property="og:description" content="">
+<meta property="og:image" content="https://christos.fashion/assets/brand/og-default-v2.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Order Confirmed — Christos.Fashion">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Order Confirmed — Christos.Fashion">
+<meta name="twitter:description" content="">
+<meta name="twitter:image" content="https://christos.fashion/assets/brand/og-default-v2.jpg">
+<!-- /cf:social -->
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,300;1,300&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
   <style>
     .success-page {
       min-height: 100vh;
@@ -47,35 +68,34 @@
   </style>
   <script src="/js/analytics.js" defer></script>
 </head>
-<body>
-  <header class="nav" id="nav" role="banner">
-    <div class="nav-inner">
-      <nav class="nav-links"><a href="index.html" class="nav-link">Home</a><a href="shop.html" class="nav-link">Shop</a></nav>
-      <a href="index.html"><img src="assets/christos-logo-gold.png" alt="Christos.Fashion" class="nav-logo"/></a>
-      <div class="nav-right"><nav class="nav-links"><a href="faq.html" class="nav-link">FAQ</a><a href="contact.html" class="nav-link">Contact</a></nav></div>
-    </div>
-  </header>
+<body class="v3 page-checkout">
+  <header class="nav nav-v3 nav-checkout" id="nav" role="banner"><div class="nav-inner"><a class="nav-brand" href="/" aria-label="Christos.Fashion — Home"><img class="nav-logo" src="/assets/brand/logo-72.webp" srcset="/assets/brand/logo-72.webp 1x, /assets/brand/logo-144.webp 2x" width="104" height="72" alt="Christos.Fashion"></a><span class="checkout-secure">🔒 Secure checkout</span><a class="link-arrow" href="/shop.html">Keep shopping <span aria-hidden="true">→</span></a></div></header>
 
   <main class="success-page" id="main-content">
     <div class="success-card">
-      <div class="success-icon">
+      <div class="success-icon" id="success-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="#52c98a" stroke-width="2.5" width="28" height="28" aria-hidden="true">
           <polyline points="20 6 9 17 4 12"/>
         </svg>
       </div>
-      <p class="eyebrow">Order Confirmed</p>
-      <h1 style="font-family:'Cinzel',serif; font-size:1.6rem; margin-block:12px 8px">Thank You!</h1>
-      <p style="color:var(--cream-60); line-height:1.75">
-        Your order is confirmed and will be sent to Printify for fulfillment.
-        You'll receive a shipping confirmation by email once your item is on its way.
+      <p class="eyebrow" id="success-eyebrow">Thank you</p>
+      <h1 style="font-family:var(--font-display); font-size:2.4rem; font-weight:400; margin-block:12px 8px" id="success-title">Checking your order</h1>
+      <p style="color:var(--cream-60); line-height:1.75" id="success-copy" role="status">
+        One moment while we confirm your payment.
       </p>
       <div class="order-id" id="order-id-display"></div>
+      <ol class="next-steps" id="next-steps" hidden aria-label="What happens next">
+        <li><strong>Next</strong><span>We prepare your order for our print partner, Printify.</span></li>
+        <li><strong>2–7 business days</strong><span>Your piece is printed just for you.</span></li>
+        <li><strong>3–5 business days</strong><span>US transit — tracking arrives by email when fulfillment provides it.</span></li>
+        <li><strong>Within 30 days of delivery</strong><span>Damaged, defective or misprinted? We make it right.</span></li>
+      </ol>
       <div style="margin-top:32px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap">
         <a href="shop.html" class="btn btn-outline">Keep Shopping</a>
         <a href="index.html" class="btn btn-primary">Back to Home</a>
       </div>
       <p style="font-size:.78rem; color:var(--cream-35); margin-top:28px; line-height:1.6">
-        Questions? <a href="contact.html" style="color:var(--gold)">Contact us</a> with your order ID above.
+        Questions? <a href="/contact.html?topic=order" style="color:var(--gold)">Contact us</a> with your order ID above. While you wait: <a href="/guides/" style="color:var(--gold)">read the meaning behind your design</a>.
       </p>
     </div>
   </main>
@@ -96,6 +116,24 @@
     if (orderId) {
       document.getElementById('order-id-display').textContent = 'Order ID: ' + orderId;
       verifyPurchase();
+    } else {
+      showState('none');
+    }
+
+    // "Order confirmed" is only ever shown after the server has confirmed it.
+    function showState(state) {
+      const copy = {
+        confirmed: ['Payment Confirmed', 'Thank You!', 'Your payment went through. We’re preparing your order for our print partner, Printify. We’ll send a shipping email when your item is on its way.'],
+        test: ['Sandbox Payment Confirmed', 'Test payment verified', 'This was a Stripe sandbox test. No real money was charged and no production order was placed.'],
+        unknown: ['Almost there', 'We’re confirming your order', 'We couldn’t confirm your payment on this page just yet. Please don’t pay again. Refresh in a minute, or contact us with the order ID below and we’ll check it for you.'],
+        none: ['Nothing to show', 'No order here', 'This page shows an order right after checkout. If you’re looking for an order you placed, contact us and we’ll find it.'],
+      }[state];
+      document.getElementById('success-eyebrow').textContent = copy[0];
+      document.getElementById('success-title').textContent = copy[1];
+      document.getElementById('success-copy').textContent = copy[2];
+      document.getElementById('next-steps').hidden = state !== 'confirmed';
+      document.getElementById('success-icon').hidden = state !== 'confirmed';
+      if (state === 'confirmed') window.dispatchEvent(new CustomEvent('cf:order-confirmed'));
     }
 
     async function verifyPurchase() {
@@ -106,6 +144,12 @@
         });
         if (!res.ok) throw new Error('Payment verification failed');
         const server = await res.json();
+        if (typeof server.testMode !== 'boolean') throw new Error('Payment mode not verified');
+        if (server.testMode) {
+          showState('test');
+          return; // Sandbox payments must never record a marketing conversion.
+        }
+        showState('confirmed');
 
         // The browser still holds the nicer product names and unit prices from
         // the cart. Keep those for reporting quality, but only for line items
@@ -115,13 +159,11 @@
         try { storedItems = JSON.parse(sessionStorage.getItem('cf_last_purchase_items') || '[]'); } catch (e) {}
         const stored = new Map();
         storedItems.forEach(item => {
-          const id = String(item.item_id || '');
-          if (!id) return;
-          stored.set(id, item);
+          if (item.item_id) stored.set(item.item_id + ':' + item.variant_id, item);
         });
 
         const items = (server.items || []).map(item => {
-          const extra = stored.get(String(item.item_id || '')) || {};
+          const extra = stored.get(item.item_id + ':' + item.item_variant_id) || {};
           return {
             item_id: item.item_id,
             item_name: extra.item_name,
@@ -139,9 +181,10 @@
         };
         maybeTrackPurchase();
       } catch (err) {
-        // Deliberately silent for the shopper: their order is fine, only our
-        // measurement is degraded. Nothing is reported on a failed check.
+        // Nothing is reported on a failed check, and the page does not claim a
+        // confirmed order either.
         console.warn('Purchase verification unavailable; no conversion reported.');
+        if (!verifiedPurchase) showState('unknown');
       }
     }
 
@@ -166,6 +209,17 @@
     // event has already gone by, so retry once the config fetch has had time.
     setTimeout(() => { analyticsReady = true; maybeTrackPurchase(); }, 1500);
   </script>
-  <script src="script.js"></script>
+  <script src="/script.js" defer></script>
+  <script type="module">
+    // A small, one-time celebration for a completed order (purely visual —
+    // conversion reporting is handled separately and server-verified above).
+    import { confetti } from '/js/engage.js';
+    try {
+      const key = 'cf_celebrated_' + (new URLSearchParams(location.search).get('order') || 'x');
+      const celebrate = () => { if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); confetti(undefined, window.innerHeight / 3, 60); } };
+      if (!document.getElementById('next-steps').hidden) celebrate();
+      else window.addEventListener('cf:order-confirmed', celebrate, { once: true });
+    } catch (e) { /* storage blocked */ }
+  </script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // ============================================================
-// CHRISTOS.FASHION — Shared Scripts v5 "2.0"
+// CHRISTOS.FASHION — Shared Scripts v6 "3.0" (classic script; see js/site.js for modules)
 // Reverent · Hopeful · Bold · Premium · Peaceful
 // ============================================================
 
@@ -133,11 +133,15 @@ if (hamburger && drawer) {
     const isOpen = hamburger.classList.toggle('open');
     drawer.classList.toggle('open', isOpen);
     hamburger.setAttribute('aria-expanded', String(isOpen));
+    hamburger.setAttribute('aria-label', isOpen ? 'Close menu' : 'Open menu');
     document.body.style.overflow = isOpen ? 'hidden' : '';
   });
 
   // Close on drawer link click
-  drawer.querySelectorAll('.nav-drawer-link').forEach(link => {
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && hamburger.classList.contains('open')) { hamburger.click(); hamburger.focus(); }
+  });
+  drawer.querySelectorAll('.nav-drawer-link, .nav-drawer-sub').forEach(link => {
     link.addEventListener('click', () => {
       hamburger.classList.remove('open');
       drawer.classList.remove('open');
@@ -284,9 +288,9 @@ document.querySelectorAll('.email-form, .footer-form').forEach(form => {
       btn.textContent = '✓ Subscribed!';
       btn.style.background = '#27ae60';
       // Fires only after Netlify accepted the submission, so a failed signup
-      // never reports a Lead. Maps to Meta "Lead" in js/analytics.js.
-      window.cfTrack?.('generate_lead', {
-        content_name: 'Newsletter',
+      // is never counted. Kept apart from generate_lead, which is reserved for
+      // group-order inquiries, so ads are never optimised toward signups.
+      window.cfTrack?.('newsletter_signup', {
         method: form.dataset.source || form.querySelector('[name="source"]')?.value || 'site',
       });
       form.reset();
@@ -342,7 +346,7 @@ document.querySelectorAll('.prayer-form').forEach(form => {
       console.error('Prayer request failed:', err);
       if (status) {
         status.textContent =
-          "That didn't send. Please try again, or email hello@christos.fashion and we'll pray with you.";
+          "That didn't send. Please try again, or email freddie@wavysites.com and we'll pray with you.";
         status.classList.add('is-visible', 'is-error');
       }
       btn.textContent = 'Try again';
@@ -360,19 +364,6 @@ document.querySelectorAll('.prayer-form').forEach(form => {
 // ============================================================
 const yearEls = document.querySelectorAll('#year');
 yearEls.forEach(el => { el.textContent = new Date().getFullYear(); });
-
-// ============================================================
-// PRODUCT CARD — Click to Product
-// ============================================================
-document.querySelectorAll('.product-card').forEach(card => {
-  card.addEventListener('click', e => {
-    // Only if not clicking a link/button directly
-    if (!e.target.closest('a, button')) {
-      const link = card.querySelector('a.btn');
-      if (link) link.click();
-    }
-  });
-});
 
 // ============================================================
 // NAV — Active page highlighting (auto-detect)

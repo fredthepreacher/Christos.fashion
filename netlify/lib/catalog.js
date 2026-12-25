@@ -1,10 +1,19 @@
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 
 const PRODUCT_OVERRIDES = {
+  // Two Printify products are both titled "Built by Faith T-Shirt", which
+  // gave two URLs the same <title>/H1 (duplicate-title signal in Search
+  // Console). This one is the semi-fitted cut (per its own description).
+  '6a432a94a19392bba5093566': {
+    title: 'Built by Faith Semi-Fitted Tee | Christian Cross Typography, Inspirational Faith Shirt',
+  },
   '6a431946030b9049f40d7dc5': {
     title: 'Jesus Saves Trucker Hat | Christian Snapback Cap',
+    // Printify calls this colorway "Black" after its brim and mesh, but the
+    // front panel is white. Say so everywhere a shopper or Google reads it.
+    optionNames: { 3739: 'White / Black' },
     description:
-      'Wear the boldest two words in history. The Jesus Saves trucker hat pairs a clean, structured foam front with a breathable mesh back — a classic snapback silhouette built for everyday wear. The design points to one message: Jesus saves. Wear it to church, on the job, at the gym, or anywhere a conversation might start.<br/><br/>' +
+      'Wear the boldest two words in history. The Jesus Saves trucker hat pairs a clean, structured white foam front with a black brim and breathable black mesh back — a classic snapback silhouette built for everyday wear. The design points to one message: Jesus saves. Wear it to church, on the job, at the gym, or anywhere a conversation might start.<br/><br/>' +
       'Product features<br/>' +
       '- 100% polyester foam front with nylon mesh back for all-day comfort<br/>' +
       '- One size fits most (22.8" / 58 cm) with adjustable snapback closure<br/>' +
@@ -43,7 +52,11 @@ function stripHtml(value) {
 }
 
 function cleanTitle(raw) {
-  return String(raw || '').split(' | ')[0].trim();
+  // Printify titles are inconsistent ("Pray Work Repeat tee", "Prayer Is My
+  // Therapy hat"). Capitalise a trailing garment word so storefront titles,
+  // H1s and schema names read consistently. Slugs are lowercase either way.
+  return String(raw || '').split(' | ')[0].trim()
+    .replace(/\b(tee|hat|cap|hoodie|t-shirt|shirt)$/, w => w.charAt(0).toUpperCase() + w.slice(1));
 }
 
 function tagToCategory(tags, title) {
@@ -96,11 +109,79 @@ function seoDescription(product) {
   return `Shop ${title} from Christos.Fashion — premium Christian apparel designed to help believers wear their faith boldly and start meaningful conversations.`;
 }
 
+// Maps each variant to supplier images that verifiably show its color.
+//
+// An image counts as showing a color only when every variant Printify ties it
+// to is that one color. That evidence is the image's variant_ids or, when the
+// list is empty, the variant id Printify puts in the mockup URL
+// (/mockup/<product>/<variant>/<camera>/...).
+//
+//   imageMatch 'exact'          the image is tied to this variant
+//              'color'          tied to another size of the same color
+//              'representative' the product has only one color
+//              'none'           nothing verified; image is null
+function variantGalleries(p, enabledVariants) {
+  const colorIds = new Set((p.options || [])
+    .filter(o => /colou?r/i.test(`${o.type || ''} ${o.name || ''}`))
+    .flatMap(o => (o.values || []).map(v => v.id)));
+  const colorOf = v => (v.options || []).find(id => colorIds.has(id)) ?? null;
+  const colorByVariant = new Map((p.variants || []).map(v => [String(v.id), colorOf(v)]));
+  const multipleColors = new Set(enabledVariants.map(colorOf)).size > 1;
+
+  const images = (p.images || []).filter(i => i && i.src).map(i => {
+    let ids = (i.variant_ids || []).map(String);
+    if (!ids.length) {
+      const m = /\/mockup\/[^/]+\/(\d+)\//.exec(i.src);
+      if (m) ids = [m[1]];
+    }
+    const colors = new Set(ids.map(id => colorByVariant.get(id)).filter(c => c != null));
+    return { src: i.src, ids: new Set(ids), color: colors.size === 1 ? [...colors][0] : null };
+  });
+  // A size chart is useful in the gallery but must never be the lead image.
+  const ordered = list => [...new Set(list.map(i => i.src))]
+    .sort((a, b) => /size-chart/i.test(a) - /size-chart/i.test(b)).slice(0, 6);
+
+  const galleryFor = v => {
+    const color = colorOf(v);
+    let list, imageMatch;
+    if (!multipleColors) {
+      list = images;
+      imageMatch = images.some(i => i.ids.has(String(v.id))) ? 'exact' : 'representative';
+    } else {
+      const sameColor = color == null ? [] : images.filter(i => i.color === color);
+      const exact = sameColor.filter(i => i.ids.has(String(v.id)));
+      list = [...exact, ...sameColor];
+      imageMatch = exact.length ? 'exact' : 'color';
+    }
+    const srcs = ordered(list);
+    return { image: srcs[0] || null, images: srcs, imageMatch: srcs.length ? imageMatch : 'none' };
+  };
+  return { galleryFor };
+}
+
+// What the browser needs. Full galleries repeat for every size, so they are
+// stored once and each variant points at its own by index.
+function publicProduct(p) {
+  const galleries = [], index = new Map();
+  const variants = p.variants.map(({ images, ...v }) => {
+    const key = (images || []).join('|');
+    if (!key) return { ...v, gallery: -1 };
+    if (!index.has(key)) { index.set(key, galleries.length); galleries.push(images); }
+    return { ...v, gallery: index.get(key) };
+  });
+  return { ...p, variants, galleries };
+}
+
 function normalizeProduct(p) {
   const ov = PRODUCT_OVERRIDES[p.id] || {};
   const title = ov.title || p.title || 'Christos.Fashion Product';
   const description = ov.description || p.description || '';
   const enabledVariants = (p.variants || []).filter(v => v.is_enabled);
+  const optionNames = ov.optionNames || {};
+  const renamed = (p.options || []).flatMap(o => o.values || []).filter(v => optionNames[v.id]);
+  const variantTitle = v => renamed.reduce((t, o) => ((v.options || []).includes(o.id)
+    ? t.split(' / ').map(part => (part === o.title ? optionNames[o.id] : part)).join(' / ') : t), String(v.title || ''));
+  const { galleryFor } = variantGalleries(p, enabledVariants);
   const usedValueIds = {};
   enabledVariants.forEach(v => (v.options || []).forEach(id => { usedValueIds[id] = true; }));
 
@@ -116,23 +197,25 @@ function normalizeProduct(p) {
     images: (p.images || []).slice(0, 6).map(i => i.src),
     variants: enabledVariants.map(v => ({
       id: v.id,
-      title: v.title,
+      title: variantTitle(v),
       price: v.price,
       sku: v.sku,
       options: v.options || [],
       inStock: v.is_available !== false,
+      ...galleryFor(v),
     })),
     options: (p.options || []).map(o => ({
       name: o.name,
       type: o.type,
       values: (o.values || [])
         .filter(v => usedValueIds[v.id])
-        .map(v => ({ id: v.id, title: v.title, colors: v.colors || null })),
+        .map(v => ({ id: v.id, title: optionNames[v.id] || v.title, colors: v.colors || null })),
     })).filter(o => o.values.length > 0),
     tags: p.tags || [],
     category,
     slug: slugify(cleanTitle(title)),
     visible: p.visible !== false,
+    updatedAt: p.updated_at || p.created_at || null,
   };
   product.collections = collectionTags(product);
   product.productUrl = `/products/${product.slug}--${product.id}`;
@@ -203,20 +286,25 @@ async function fetchCatalog(env = process.env, options = {}) {
 }
 
 function findProduct(products, requestSlug) {
-  const raw = decodeURIComponent(String(requestSlug || '')).replace(/^\/+|\/+$/g, '');
+  let raw;
+  try { raw = decodeURIComponent(String(requestSlug || '')).replace(/^\/+|\/+$/g, ''); } catch { return null; }
   const withoutExt = raw.replace(/\.html$/i, '');
   const parts = withoutExt.split('--');
   const maybeId = parts.length > 1 ? parts[parts.length - 1] : null;
   if (maybeId) {
     const byId = products.find(p => p.id === maybeId);
-    if (byId) return byId;
+    return byId || null;
   }
   const q = slugify(parts[0] || withoutExt);
   if (!q) return null;
+  // Old and shortened links still resolve, but only when they point at one
+  // product. A word shared by several designs, such as
+  // /products/therapy, is a 404, not a guess.
+  const only = list => (list.length === 1 ? list[0] : null);
   return products.find(p => p.slug === q) ||
          products.find(p => p.slug.startsWith(q + '-')) ||
-         products.find(p => p.slug.includes(q)) ||
-         products.find(p => q.includes(p.slug));
+         only(products.filter(p => p.slug.includes(q))) ||
+         only(products.filter(p => q.includes(p.slug)));
 }
 
 function optionValueMap(product) {
@@ -233,6 +321,7 @@ module.exports = {
   PRINTIFY_BASE,
   fetchCatalog,
   normalizeProduct,
+  publicProduct,
   findProduct,
   slugify,
   stripHtml,

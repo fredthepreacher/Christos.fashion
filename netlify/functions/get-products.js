@@ -1,4 +1,4 @@
-const { fetchCatalog } = require('../lib/catalog');
+const { fetchCatalog, publicProduct } = require('../lib/catalog');
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return cors(204, '');
@@ -6,7 +6,7 @@ exports.handler = async (event) => {
 
   try {
     const products = await fetchCatalog(process.env);
-    return cors(200, JSON.stringify(products));
+    return cors(200, JSON.stringify(products.map(publicProduct)));
   } catch (err) {
     console.error('get-products error:', err.message);
     const status = err.code === 'MISCONFIGURED' ? 500 : 502;

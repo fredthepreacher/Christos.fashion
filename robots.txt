@@ -1,11 +1,33 @@
+# Christos.Fashion — robots.txt
+# Everything public is open to search engines AND AI answer engines, so the
+# brand can be found and cited in Google, Bing/Copilot, ChatGPT, Perplexity,
+# Claude, Gemini and Apple Intelligence. Only implementation endpoints are
+# kept out of crawl queues. (Checkout/success pages carry their own noindex.)
+
 User-agent: *
 Allow: /
-
-# Let search engines crawl checkout/success URLs so their meta noindex directives can be seen.
-# Keep implementation endpoints and private/admin paths out of crawl queues.
 Disallow: /api/
 Disallow: /.netlify/
 Disallow: /admin/
-Disallow: /.env
+
+# AI search & answer engines — explicitly welcome
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: Google-Extended
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Bingbot
+User-agent: DuckAssistBot
+User-agent: Amazonbot
+User-agent: meta-externalagent
+Allow: /
+Disallow: /api/
+Disallow: /.netlify/
 
 Sitemap: https://christos.fashion/sitemap.xml

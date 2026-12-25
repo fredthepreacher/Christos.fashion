@@ -2,11 +2,56 @@
   functions = "netlify/functions"
   publish   = "."
 
+# Previews and branch deploys only. Production has no build command.
+[context.deploy-preview]
+  command = "node tools/prepare-preview.cjs"
+
+[context.branch-deploy]
+  command = "node tools/prepare-preview.cjs"
+
 [build.environment]
   NODE_VERSION = "22"
 
 [functions]
   node_bundler = "esbuild"
+
+# Netlify Image CDN may resize/convert Printify mockups on the fly
+# (/.netlify/images?url=…&w=…&fm=webp). Only this host is allowed.
+[images]
+  remote_images = ["https://images-api\\.printify\\.com/.*"]
+
+# The repo root is the publish folder, so keep source and test files private.
+[[redirects]]
+  from   = "/tests/*"
+  to     = "/404.html"
+  status = 404
+  force  = true
+
+[[redirects]]
+  from   = "/tools/*"
+  to     = "/404.html"
+  status = 404
+  force  = true
+
+[[redirects]]
+  from   = "/netlify/*"
+  to     = "/404.html"
+  status = 404
+  force  = true
+
+# The shop is server-rendered from the live Printify catalog (crawlable by AI
+# answer engines that don't run JavaScript). /collections/all 301s here.
+[[redirects]]
+  from   = "/shop.html"
+  to     = "/.netlify/functions/collection-page?slug=all"
+  status = 200
+  force  = true
+
+[[redirects]]
+  from   = "/shop"
+  to     = "/.netlify/functions/collection-page?slug=all"
+  status = 200
+  force  = true
 
 # Crawlable product and collection pages rendered server-side from Printify
 [[redirects]]
@@ -53,6 +98,15 @@
 # Ordered general -> specific on purpose. Netlify applies every matching
 # rule, so the later, narrower rule must come last to win.
 
+# Site-wide security headers (every response).
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+
 # Default for anything under /assets: cache a day, then revalidate.
 [[headers]]
   for = "/assets/*"
@@ -70,6 +124,25 @@
   for = "/assets/designs/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# Self-hosted fonts never change at a given path.
+[[headers]]
+  for = "/assets/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+    Access-Control-Allow-Origin = "*"
+
+# Brand images (logo, icons, OG cards) — stable, but allow a refresh.
+[[headers]]
+  for = "/assets/brand/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/llms.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+    Cache-Control = "public, max-age=3600"
 
 # Campaign photography — swapped periodically at fixed paths, so it MUST
 # revalidate. One hour of hard caching, then a cheap ETag 304 per visit.

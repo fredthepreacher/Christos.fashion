@@ -6,10 +6,9 @@ exports.handler = async (event) => {
     const products = await fetchCatalog(process.env);
     const items = [];
     for (const p of products) {
-      if (!p.image) continue; // Google requires a usable primary image for Shopping/free listings.
       const values = optionValueMap(p);
       for (const v of p.variants) {
-        if (v.inStock === false) continue;
+        if (v.inStock === false || !v.image) continue; // Never advertise a mismatched color.
         let color = '', size = '';
         for (const id of v.options || []) {
           const opt = values.get(id);
@@ -23,7 +22,7 @@ exports.handler = async (event) => {
         const link = `https://christos.fashion${p.productUrl}?variant=${encodeURIComponent(v.id)}`;
         const id = `${p.id}-${v.id}`;
         const titleBits = [p.cleanTitle, color, size].filter(Boolean);
-        const extraImages = (p.images || []).filter(Boolean).slice(1,5);
+        const extraImages = (v.images || []).filter(Boolean).slice(1,5);
         const campaignLabel = p.collections.includes('therapy') ? 'therapy' : p.collections.includes('faith-over-fear') ? 'faith-over-fear' : p.collections.includes('jesus-saves') ? 'jesus-saves' : 'evergreen';
         const productType = p.category === 'hats' ? 'Christian Apparel > Christian Hats' : p.category === 'hoodies' ? 'Christian Apparel > Christian Hoodies' : 'Christian Apparel > Christian Shirts';
         items.push(`\n<item>
@@ -31,7 +30,7 @@ exports.handler = async (event) => {
 <title>${xml(titleBits.join(' - '))}</title>
 <description>${xml(p.seoDescription || stripHtml(p.description))}</description>
 <link>${xml(link)}</link>
-<g:image_link>${xml(p.image || '')}</g:image_link>
+<g:image_link>${xml(v.image)}</g:image_link>
 ${extraImages.map(img=>`<g:additional_image_link>${xml(img)}</g:additional_image_link>`).join('\n')}
 <g:availability>in_stock</g:availability>
 <g:price>${(v.price/100).toFixed(2)} USD</g:price>
@@ -39,7 +38,7 @@ ${extraImages.map(img=>`<g:additional_image_link>${xml(img)}</g:additional_image
 <g:brand>Christos.Fashion</g:brand>
 <g:mpn>${xml(v.sku || id)}</g:mpn>
 <g:item_group_id>${xml(p.id)}</g:item_group_id>
-${color?`<g:color>${xml(color)}</g:color>`:''}
+${color?`<g:color>${xml(color.replace(/ \/ /g, '/'))}</g:color>`:''}
 ${size?`<g:size>${xml(size)}</g:size>`:''}
 <g:gender>${gender}</g:gender>
 <g:age_group>adult</g:age_group>
