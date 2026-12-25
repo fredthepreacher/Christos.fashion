@@ -5,13 +5,13 @@ const zlib = require('node:zlib'), http = require('node:http'), fs = require('no
 const { catalog } = require('./fixtures.cjs');
 const root = path.join(__dirname, '..');
 Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_offline', PRINTIFY_API_KEY: 'fake', PRINTIFY_SHOP_ID: '1', GA4_MEASUREMENT_ID: 'G-TESTONLY', GOOGLE_ADS_ID: 'AW-TESTONLY', GOOGLE_ADS_PURCHASE_LABEL: 'label' });
-const state = { intents: new Map(), forms: [], formStatus: 200, creates: 0 };
+const state = { intents: new Map(), forms: [], formStatus: 200, creates: 0, testMode: false };
 require('stripe');
 require.cache[require.resolve('stripe')].exports = () => ({ paymentIntents: {
   async create(p, o) {
     state.creates++;
     const old = [...state.intents.values()].find(i => o && i.key === o.idempotencyKey); if (old) return old;
-    const id = 'pi_dev' + (state.intents.size + 1); const i = { id, client_secret: id + '_secret_x', status: 'requires_payment_method', key: o && o.idempotencyKey, ...p };
+    const id = 'pi_dev' + (state.intents.size + 1); const i = { id, client_secret: id + '_secret_x', status: 'requires_payment_method', livemode: !state.testMode, key: o && o.idempotencyKey, ...p };
     state.intents.set(id, i); return i;
   },
   async retrieve(id) { const i = state.intents.get(id); if (!i) throw new Error('none'); return i; },
@@ -42,7 +42,7 @@ const server = http.createServer(async (req, res) => {
     return head(code, res._gzip ? { ...h, 'Content-Encoding': 'gzip' } : h);
   };
   const send = (code, type, b) => { res.writeHead(code, { 'Content-Type': type }); res.end(b); };
-  if (u.pathname === '/__state') { if (req.method === 'POST') { const s = JSON.parse(body); if (s.intent) state.intents.get(s.intent).status = s.status; if (s.formStatus) state.formStatus = s.formStatus; if (s.reset) { state.intents.clear(); state.forms = []; state.creates = 0; state.formStatus = 200; } } return send(200, 'application/json', JSON.stringify({ intents: [...state.intents.values()], forms: state.forms, creates: state.creates })); }
+  if (u.pathname === '/__state') { if (req.method === 'POST') { const s = JSON.parse(body); if (s.intent) state.intents.get(s.intent).status = s.status; if (s.formStatus) state.formStatus = s.formStatus; if (typeof s.testMode === 'boolean') state.testMode = s.testMode; if (s.reset) { state.intents.clear(); state.forms = []; state.creates = 0; state.formStatus = 200; state.testMode = false; } } return send(200, 'application/json', JSON.stringify({ intents: [...state.intents.values()], forms: state.forms, creates: state.creates })); }
   if (u.pathname === '/.netlify/images') return send(200, 'image/svg+xml', mockup(u.searchParams.get('url')));
   if (req.method === 'POST' && !u.pathname.startsWith('/api/')) { state.forms.push(body); return send(state.formStatus, 'text/html', 'ok'); }
   let name = null, q = Object.fromEntries(u.searchParams);
