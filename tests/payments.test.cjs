@@ -50,6 +50,7 @@ const status = require('../netlify/functions/payment-status');
 beforeEach(() => {
   intents = new Map(); keys = new Map(); stripeDown = false; creates = []; printifyOrders = []; printify = { create: 200, list: 200, product: 200 };
   process.env.STRIPE_SECRET_KEY = 'sk_test_offline';
+  process.env.CHRISTOS_CHECKOUT_ENABLED = 'true';
   global.fetch = async (url, opts = {}) => {
     const u = String(url);
     assert.ok(u.startsWith('https://api.printify.com/'), 'unexpected network call: ' + u);
@@ -76,6 +77,23 @@ const call = async (body, host = 'christos.fashion') => {
   return { code: r.statusCode, body: JSON.parse(r.body) };
 };
 const item = (productId, variantId, quantity = 1, extra = {}) => ({ productId, variantId, quantity, ...extra });
+
+test('production checkout is paused by default before any Stripe or Printify call; test previews still work', async () => {
+  delete process.env.CHRISTOS_CHECKOUT_ENABLED;
+  const cfg = require('../netlify/functions/public-config');
+  for (const host of ['christos.fashion', 'www.christos.fashion', 'christfashion.netlify.app']) {
+    const response = await call({ items: [item(HAT, 84650)] }, host);
+    assert.equal(response.code, 503, host);
+    assert.equal(response.body.code, 'checkout_paused', host);
+    assert.equal(JSON.parse((await cfg.handler({ headers: { host } })).body).checkoutPaused, true, host);
+  }
+  assert.equal(creates.length, 0);
+  assert.equal((await call({ items: [item(HAT, 84650)] }, 'deploy-preview-5--christfashion.netlify.app')).code, 200);
+  assert.equal(creates.length, 1);
+  process.env.STRIPE_SECRET_KEY = 'sk_live_fake';
+  assert.equal((await call({ items: [item(HAT, 84650)] }, 'deploy-preview-5--christfashion.netlify.app')).code, 403);
+  assert.equal(creates.length, 1);
+});
 
 test('price, currency and shipping come from the server, whatever the browser sends', async () => {
   const r = await call({ items: [item(HAT, 84650, 1, { price: 1, currency: 'jpy' })], shippingCents: 0, totalCents: 1, currency: 'jpy' });
