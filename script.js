@@ -346,7 +346,7 @@ document.querySelectorAll('.prayer-form').forEach(form => {
       console.error('Prayer request failed:', err);
       if (status) {
         status.textContent =
-          "That didn't send. Please try again, or email hello@christos.fashion and we'll pray with you.";
+          "That didn't send. Please try again, or email freddie@wavysites.com and we'll pray with you.";
         status.classList.add('is-visible', 'is-error');
       }
       btn.textContent = 'Try again';
