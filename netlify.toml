@@ -12,6 +12,11 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Links keep the .html address each page names as canonical. With this on, Netlify
+# rewrote them to /faq, /shop and so on: a second address for the same page.
+[build.processing.html]
+  pretty_urls = false
+
 [functions]
   node_bundler = "esbuild"
 
