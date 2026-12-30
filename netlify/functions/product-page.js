@@ -141,7 +141,7 @@ function factsHtml(p, facts, { lo, hi, meaning }) {
     ['Fit', facts.fit],
     ['Sizes', facts.sizes.length > 1 ? facts.sizes.join(', ') : facts.sizeRange],
     [facts.colors.length > 1 ? 'Colors' : 'Color', facts.colors.join(', ')],
-    ['Price', lo === hi ? money(lo) : `${money(lo)} to ${money(hi)}, by size and color`],
+    ['Price', lo === hi ? money(lo) : `${money(lo)} to ${money(hi)}, by ${facts.colors.length > 1 ? 'size and color' : 'size'}`],
     ['Verse behind it', meaning ? `${meaning.ref} (KJV)` : null],
     ['Made', 'Printed to order in 2–7 business days'],
     ['US shipping', `${money(L.FLAT_SHIPPING_CENTS)}, or free on orders of $${L.FREE_SHIPPING_CENTS / 100}+; 3–5 business days in transit`],
