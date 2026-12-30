@@ -47,13 +47,13 @@ const MEANINGS = [
     key: 'built-by-faith', name: 'Built by Faith', art: '/assets/designs/built-by-faith-clean.webp',
     verse: 'For we walk by faith, not by sight.', ref: '2 Corinthians 5:7',
     summary: '“Built by Faith” is a testimony: whatever you have become was built one step of trust at a time — walking by faith, not by sight (2 Corinthians 5:7).',
-    guide: '/guides/what-is-christian-streetwear.html',
+    guide: '/guides/built-by-faith-meaning.html',
   },
   {
     key: 'i-thought-it-was-over', name: 'I Thought It Was Over', art: '/assets/designs/i-thought-it-was-over-clean.webp',
     verse: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.', ref: 'Romans 8:28',
     summary: '“I Thought It Was Over — God Had Other Plans” is a comeback testimony: the chapter that looked finished was not the end of the story (Romans 8:28).',
-    guide: '/guides/',
+    guide: '/guides/i-thought-it-was-over-meaning.html',
   },
 ];
 

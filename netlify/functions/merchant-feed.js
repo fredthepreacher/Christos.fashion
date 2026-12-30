@@ -1,5 +1,6 @@
 const { fetchCatalog, optionValueMap, stripHtml } = require('../lib/catalog');
 const { acceptsOrders } = require('../lib/runtime');
+const { productFacts } = require('../lib/facts');
 const { FREE_SHIPPING_CENTS, FLAT_SHIPPING_CENTS } = require('../lib/layout');
 
 // Google's own taxonomy ids: Hats, and Shirts & Tops.
@@ -15,6 +16,7 @@ exports.handler = async (event) => {
     const items = [];
     for (const p of products) {
       const values = optionValueMap(p);
+      const { material } = productFacts(p);
       for (const v of p.variants) {
         if (v.inStock === false || !v.image) continue; // Never advertise a mismatched color.
         let color = '', size = '';
@@ -48,7 +50,7 @@ ${extraImages.map(img=>`<g:additional_image_link>${xml(img)}</g:additional_image
 <g:item_group_id>${xml(p.id)}</g:item_group_id>
 ${color?`<g:color>${xml(color.replace(/ \/ /g, '/'))}</g:color>`:''}
 ${size?`<g:size>${xml(size)}</g:size>\n<g:size_system>US</g:size_system>`:''}
-<g:gender>${gender}</g:gender>
+${material?`<g:material>${xml(material)}</g:material>\n`:''}<g:gender>${gender}</g:gender>
 <g:age_group>adult</g:age_group>
 <g:google_product_category>${GOOGLE_CATEGORY[p.category] || 212}</g:google_product_category>
 <g:product_type>${xml(productType)}</g:product_type>

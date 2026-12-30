@@ -2,6 +2,7 @@ const { fetchCatalog } = require('../lib/catalog');
 const L = require('../lib/layout');
 const { isPreview } = require('../lib/runtime');
 const { MEANINGS, meaningFor } = require('../lib/meanings');
+const { productFacts } = require('../lib/facts');
 
 // Server-rendered collection pages. Also serves /shop.html (slug "all"), so
 // the full catalog is crawlable HTML — AI answer engines (ChatGPT search,
@@ -14,7 +15,7 @@ const COLLECTIONS = {
     intro: 'Every Christos.Fashion design in one place: Christian t-shirts in sizes up to 5XL and statement hats, including <a href="/collections/faith-over-fear">Faith Over Fear</a>, <a href="/collections/jesus-saves">Jesus Saves</a> and <a href="/collections/therapy">the Therapy Collection</a>. Each piece is printed to order through our print partner Printify, checkout is secured by Stripe, and US shipping is free on orders of $50 or more.',
     match: () => true,
     seoTitle: 'Shop Christian T-Shirts & Hats | Christos.Fashion',
-    seoDescription: 'Every Christos.Fashion design: Christian t-shirts (XS–5XL) and hats — Faith Over Fear, Jesus Saves, the Therapy Collection. Free US shipping on $50+.',
+    seoDescription: 'Every Christos.Fashion design: Christian t-shirts (up to 5XL) and hats — Faith Over Fear, Jesus Saves, the Therapy Collection. Free US shipping on $50+.',
     canonical: 'https://christos.fashion/shop.html',
   },
   therapy: {
@@ -28,10 +29,10 @@ const COLLECTIONS = {
   'christian-shirts': {
     name: 'Christian Shirts', crumb: 'Christian Shirts', eyebrow: 'Wear the Message',
     title: 'Christian t-shirts <em>built for everyday faith.</em>',
-    intro: 'Christian graphic tees with messages worth carrying — <strong>Faith Over Fear</strong>, <strong>Built by Faith</strong>, <strong>Pray. Work. Repeat.</strong>, <strong>Work Hard, God First</strong> and <strong>I Thought It Was Over</strong>. Most shirts run XS–5XL, every one is printed to order, and each design is tied to a verse — tap any design to read the meaning behind it.',
+    intro: 'Christian graphic tees with messages worth carrying — <strong>Faith Over Fear</strong>, <strong>Built by Faith</strong>, <strong>Pray. Work. Repeat.</strong>, <strong>Work Hard, God First</strong> and <strong>I Thought It Was Over</strong>. Sizes run up to 5XL depending on the shirt, every one is printed to order, and each design is tied to a verse — tap any design to read the meaning behind it.',
     match: p => p.category === 'shirts',
     seoTitle: 'Christian T-Shirts — Faith Over Fear & More | Christos.Fashion',
-    seoDescription: 'Christian t-shirts: Faith Over Fear, Built by Faith, Pray Work Repeat, Work Hard God First and more. Sizes XS–5XL, printed to order, free US shipping $50+.',
+    seoDescription: 'Christian t-shirts: Faith Over Fear, Built by Faith, Pray Work Repeat, Work Hard God First and more. Sizes up to 5XL, printed to order, free US shipping $50+.',
   },
   'christian-hats': {
     name: 'Christian Hats', crumb: 'Christian Hats', eyebrow: 'Faith Above the Fold',
@@ -52,10 +53,10 @@ const COLLECTIONS = {
   'jesus-saves': {
     name: 'Jesus Saves', crumb: 'Jesus Saves', eyebrow: 'The Gospel in Two Words',
     title: 'Jesus saves. <em>Wear the message.</em>',
-    intro: '“Jesus Saves” is the center of the Christian Gospel — <em>“For whosoever shall call upon the name of the Lord shall be saved”</em> (Romans 10:13). The Christos.Fashion Jesus Saves trucker hat puts those two words on a classic black snapback: structured foam front, breathable mesh back, one size fits most. <a href="/guides/jesus-saves-meaning.html">What “Jesus Saves” means</a>.',
+    intro: '“Jesus Saves” is the center of the Christian Gospel — <em>“For whosoever shall call upon the name of the Lord shall be saved”</em> (Romans 10:13). The Christos.Fashion Jesus Saves trucker hat puts those two words on a classic white-and-black snapback: structured foam front, breathable mesh back, one size fits most. <a href="/guides/jesus-saves-meaning.html">What “Jesus Saves” means</a>.',
     match: p => p.collections.includes('jesus-saves'),
     seoTitle: 'Jesus Saves Hat — Christian Trucker Snapback | Christos.Fashion',
-    seoDescription: 'The Jesus Saves trucker hat — a black Christian snapback with a structured foam front and mesh back. One size fits most, free US shipping on $50+.',
+    seoDescription: 'The Jesus Saves trucker hat — a white-and-black Christian snapback with a structured foam front and mesh back. One size fits most, free US shipping on $50+.',
   },
 };
 
@@ -116,12 +117,38 @@ function buildCollectionFaq(cfg, slug, products) {
   const bare = slug === 'all' ? 'Christos.Fashion' : cfg.name.replace(/^The\s+/i, '');
   const pairs = [];
   pairs.push([slug === 'all' ? 'What does Christos.Fashion sell?' : `What is ${/^The\s/i.test(cfg.name) ? cfg.name : 'the ' + cfg.name + ' collection'}?`, cfg.seoDescription]);
-  if (names.length) pairs.push([`What designs are in ${slug === 'all' ? 'the Christos.Fashion collection' : 'the ' + bare + (/(collection)/i.test(cfg.name) ? '' : ' collection')}?`, `${N} currently includes ${names.length} design${names.length === 1 ? '' : 's'}: ${list(names)}. The list is generated from the live catalog, so it only shows what can actually be ordered.`]);
-  if (lo !== null) pairs.push([`How much ${slug === 'all' ? 'do Christos.Fashion shirts and hats' : 'does ' + bare + ' apparel'} cost?`, `${N} pieces start at ${money(lo)}. The exact price depends on the size and color chosen, and every price is verified server-side at checkout.`]);
+  if (names.length) pairs.push([`What designs are in ${slug === 'all' ? 'the Christos.Fashion collection' : 'the ' + bare + (/(collection)/i.test(cfg.name) ? '' : ' collection')}?`, `${N} currently includes ${names.length} design${names.length === 1 ? '' : 's'}: ${list(names)}. The list comes from the live catalog, so it changes when a design is added or retired.`]);
+  if (lo !== null) pairs.push([`How much ${slug === 'all' ? 'do Christos.Fashion shirts and hats' : 'does ' + bare + ' apparel'} cost?`, `${N} pieces start at ${money(lo)}. The exact price depends on the size and color chosen, and checkout checks it against the live catalog.`]);
   if (slug === 'therapy') pairs.push(['Is the Therapy Collection about mental health treatment?', 'No. The Therapy Collection is a set of Christian statement designs about faith, Scripture and prayer as sources of hope and encouragement. It is not medical or mental-health advice and not a substitute for professional care.']);
-  pairs.push(['What sizes are available?', 'Most shirt designs run from XS or S up to 3XL–5XL depending on the garment; hats are one size with an adjustable closure. Exact sizes are listed on each product page.']);
+  if (products.length) pairs.push(['What sizes are available?', sizesAnswer(products)]);
   pairs.push(['Is shipping free?', 'Shipping within the United States is free on orders of $50 or more and a flat $5.99 below that. Items are printed to order, so most orders arrive in about 5–12 business days. Christos.Fashion currently ships to the United States only.']);
   return pairs;
+}
+
+// Grouped by range, from the live catalog: "XS–5XL: Built by Faith T-Shirt; …".
+function sizesAnswer(products) {
+  const list = a => a.join('; '); // one design has a comma in its name
+  const groups = new Map();
+  products.forEach(p => { const r = productFacts(p).sizeRange; if (r) groups.set(r, [...(groups.get(r) || []), p.cleanTitle]); });
+  const one = groups.get('One size');
+  groups.delete('One size');
+  const parts = [...groups].map(([range, names]) => `${range}: ${list(names)}.`);
+  if (one) parts.push(`One size with an adjustable closure: ${list(one)}.`);
+  return `${parts.join(' ')} Inch measurements are on the product pages where our print partner publishes them.`;
+}
+
+// Side-by-side facts, so shoppers (and anything reading the page for them) can
+// compare designs without opening each one. Every cell is live catalog data.
+function compareHtml(cfg, products) {
+  if (products.length < 2) return '';
+  const rows = products.map(p => {
+    const f = productFacts(p), m = meaningFor(p.slug);
+    const lo = Math.min(...p.variants.map(v => v.price));
+    const colors = f.colors.length > 2 ? `${f.colors.length} colors` : f.colors.join(', ').replace(/ \/ /g, '/');
+    return `<tr><th scope="row"><a href="${esc(p.productUrl)}">${esc(p.cleanTitle)}</a></th>${[f.fabric, f.fit, f.sizeRange, colors, m && m.ref, money(lo)].map(c => `<td>${esc(c || 'See product page')}</td>`).join('')}</tr>`;
+  }).join('');
+  const noun = products.every(p => p.category === 'hats') ? 'hats' : products.every(p => p.category === 'shirts') ? 'shirts' : 'designs';
+  return `<section class="section section-tight" id="compare" aria-labelledby="compare-title"><div class="container"><div class="section-head-row"><div><p class="eyebrow">Side by Side</p><h2 id="compare-title" class="h-display">Compare the <em>${noun}.</em></h2></div></div><div class="compare-scroll" tabindex="0" role="region" aria-labelledby="compare-title"><table class="size-chart compare-table"><caption>Fabric, fit, sizes, colors and starting price for each of our ${products.length} ${esc(cfg.name === 'Shop All' ? '' : noun === 'designs' ? '' : 'Christian ')}${noun}</caption><thead><tr>${['Design', 'Fabric', 'Fit', 'Sizes', 'Colors', 'Verse behind it', 'From'].map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
 }
 
 function heroArt(slug, products) {
@@ -211,6 +238,7 @@ ${L.header(slug === 'all' ? 'shop' : 'collections')}
   <div class="grid-meta"><span>${products.length} result${products.length === 1 ? '' : 's'}</span><span>Tap ♥ to save for later</span></div>
   <div class="product-grid grid-v3" id="collection-grid" data-list-name="${esc(cfg.name)}">${cards}</div>
 </div></section>
+${compareHtml(cfg, products)}
 ${meaningHtml}
 ${faqHtml}
 <section class="scripture-band scripture-band-burgundy" aria-label="Scripture"><div class="container"><blockquote>“For I am not ashamed of the gospel of Christ: for it is the power of God unto salvation to every one that believeth.”</blockquote><cite>Romans 1:16 (KJV)</cite></div></section>

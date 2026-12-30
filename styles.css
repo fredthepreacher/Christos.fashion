@@ -4021,6 +4021,22 @@ main p > a:not(.btn):not(.link-arrow):not([class]), .faq-a-inner a:not(.btn), .p
 .size-chart th, .size-chart td { padding:9px 10px; text-align:left; border-bottom:1px solid var(--border); }
 .size-chart thead th { font-size:12.5px; font-weight:650; color:var(--cream-60); }
 .size-chart tbody th { font-weight:650; color:var(--cream); }
+.fact-table { margin-top:20px; }
+.fact-table th { width:34%; vertical-align:top; }
+.fact-table td { color:var(--cream-60); line-height:1.5; }
+
+/* Side-by-side facts on collection pages. Wide on a phone, so it scrolls in its
+   own box and the page itself never does. */
+.compare-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--border); border-radius:16px; }
+.compare-scroll:focus-visible { outline:2px solid var(--gold-mid); outline-offset:3px; }
+.compare-table { margin:0; min-width:940px; }
+.compare-table caption { padding:14px 16px 4px; }
+.compare-table th, .compare-table td { padding:12px 16px; vertical-align:top; line-height:1.45; }
+.compare-table td { color:var(--cream-60); }
+.compare-table tbody th { min-width:150px; }
+.compare-table td:nth-child(n+4) { white-space:nowrap; }
+.compare-table tbody th a { color:var(--cream); text-decoration:underline; text-decoration-color:var(--border-gold); text-underline-offset:4px; }
+.compare-table tbody tr:last-child > * { border-bottom:0; }
 
 /* The hero subline is one phrase. As flex items its two halves wrapped into
    separate columns on wide screens. */

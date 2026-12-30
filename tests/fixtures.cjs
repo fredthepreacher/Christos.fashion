@@ -29,6 +29,19 @@ const meta = {
   '6a430955320ca5d98d05f733': ['Work Hard God First T-Shirt | Christian Faith Tee', 'T-shirts', tee, teeImgs],
 };
 
+// Printify blueprint (the blank it is printed on) and the listing's own feature lines.
+const listing = {
+  '6a7fa2ef91b63b6be306c5d8': [1382, ["100% combed and ring-spun cotton (color-dependent fiber blends)", "Relaxed, oversized boxy fit with dropped shoulders", "Medium weight fabric (6.0 oz/yd² / 170 g/m²) for structure and comfort"]],
+  '6a74ff3f66dc31920b0a8001': [null, ["Made from 100% enzyme-washed cotton twill with a brushed finish"]],
+  '6a74fe84b45d1bdfb40611ff': [null, ["100% enzyme-washed cotton twill (8.5 oz) for a soft, durable hand"]],
+  '6a432bd03382d356080636be': [145, ["100% ring-spun cotton (lightweight 153 g/m²) for a soft, smooth hand"]],
+  '6a432a94a19392bba5093566': [null, ["100% ringspun cotton (varies by color) for a soft, breathable feel.", "Lightweight 4.5 oz fabric — comfortable for layering or warm days.", "Tear-away label and true-to-size semi-fitted cut for easy, comfortable wear."]],
+  '6a432a36f59def74d40954f2': [6, ["Medium-weight 100% cotton (solid colors) for year-round comfort and durability"]],
+  '6a43291780b206a88b0fea4f': [145, ["100% ring-spun cotton (lightweight 153 g/m²) for soft, year-round comfort"]],
+  '6a431946030b9049f40d7dc5': [null, ["Polyester foam front and nylon mesh back for comfort"]],
+  '6a430955320ca5d98d05f733': [145, ["100% ring-spun cotton (lightweight 153 g/m²) for soft, year-round comfort"]],
+};
+
 const catalog = raw.split('\n').map(line => {
   const [id, vs] = line.split('|');
   const [title, tag, opts, imgs] = meta[id];
@@ -49,6 +62,6 @@ const catalog = raw.split('\n').map(line => {
     const color = colorOf(variants.find(v => v.id === Number(vid)));
     return { src: `https://images-api.printify.com/mockup/${id}/${vid}/${cam}/mockup.jpg?camera_label=${c.slice(1)}`, variant_ids: variants.filter(v => colorOf(v) === color).map(v => v.id) };
   });
-  return { id, title, description: `Supplier description for ${title.split(' | ')[0]} (${id.slice(-4)}), long enough to become a search description without help.<br/><br/>Product features<br/>- Feature one<br/><br/>${care}`, tags: [tag], options, variants, images, visible: true };
+  return { id, title, description: `Supplier description for ${title.split(' | ')[0]} (${id.slice(-4)}), long enough to become a search description without help.<br/><br/>Product features<br/>${listing[id][1].map(b => `- ${b}<br/>`).join('')}<br/>${care}`, blueprint_id: listing[id][0], tags: [tag], options, variants, images, visible: true };
 });
 module.exports = { catalog };
