@@ -92,6 +92,11 @@ let pass = 0, fail = 0;
       assert.doesNotMatch(JSON.stringify(await page.evaluate(() => dataLayer.map(a => Array.from(a)))), /example\.com|Test Shopper|33101/);
       await page.reload(); await page.waitForTimeout(1900); assert.equal((await ev('purchase')).length, 0); assert.equal(await page.evaluate(() => JSON.parse(localStorage.cf_cart_v1).length), 0);
     });
+    await run('no sales tax row when tax is not being collected', async ({ page }) => {
+      await page.route('**/api/public-config', async route => { const r = await route.fetch(); await route.fulfill({ json: { ...await r.json(), salesTax: false } }); });
+      await bag(page, [HAT]); await page.goto(B + '/checkout.html'); await page.waitForSelector('#pay-amount:has-text("$29.30")');
+      assert.equal(await page.locator('#summary-tax-row').isVisible(), false);
+    });
     await run('sales tax shows before Pay, is charged once, and is left out of ads revenue', async ({ page, state, ev, shot }) => {
       await state({ taxRate: 0.07 }); await bag(page, [HAT]); await page.goto(B + '/checkout.html');
       assert.equal(await page.textContent('#summary-tax'), 'Enter your address');
