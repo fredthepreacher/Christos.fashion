@@ -6,12 +6,16 @@ const SITE = 'https://christos.fashion';
 // lastmod must reflect a real content change — Google ignores lastmod on
 // sites where it is always "today". Bump a date here when that page's
 // content meaningfully changes.
+const GUIDE_DATES = {
+  '/guides/built-by-faith-meaning.html': '2026-12-30',
+  '/guides/i-thought-it-was-over-meaning.html': '2026-12-30',
+};
 const STATIC_URLS = [
   ['/', '2026-12-30', ['/assets/photos/fof-white-portrait.jpg', '/assets/brand/og-default-v2.jpg']],
   ['/shop.html', '2026-12-30'],
-  ['/guides/', '2026-09-25'],
-  ...GUIDE_LINKS.map(([href]) => [href, '2026-09-25', [`/assets/brand/og-${href.replace('/guides/', '').replace('.html', '')}.jpg`]]),
-  ['/about.html', '2026-09-25', ['/assets/photos/fof-white-portrait.jpg']],
+  ['/guides/', '2026-12-30'],
+  ...GUIDE_LINKS.map(([href]) => [href, GUIDE_DATES[href] || '2026-09-25', [`/assets/brand/og-${href.replace('/guides/', '').replace('.html', '')}-v2.jpg`]]),
+  ['/about.html', '2026-12-30', ['/assets/photos/fof-white-portrait.jpg']],
   ['/faq.html', '2026-12-30'],
   ['/contact.html', '2026-09-25'],
   ['/shipping.html', '2026-12-30'],
@@ -19,8 +23,10 @@ const STATIC_URLS = [
   ['/privacy.html', '2026-09-25'],
   ['/terms.html', '2026-09-25'],
 ];
-// The last guide in GUIDE_LINKS is not in the footer list but is a real page.
-const EXTRA_GUIDES = ['/guides/what-is-christian-streetwear.html'];
+// Product and collection pages gained fact and comparison tables on this date.
+// A later Printify edit moves an individual page's date forward again.
+const TEMPLATE_DATE = '2026-12-30';
+const lastmodOf = updatedAt => [String(updatedAt || '').slice(0, 10), TEMPLATE_DATE].sort().pop();
 
 // Collections are only advertised when they actually contain products —
 // an empty collection is thin content (and served noindex).
@@ -42,16 +48,15 @@ function wrap(entries) {
 }
 
 exports.handler = async () => {
-  const staticEntries = STATIC_URLS.concat(EXTRA_GUIDES.filter(g => !STATIC_URLS.some(s => s[0] === g)).map(g => [g, '2026-09-25', [`/assets/brand/og-${g.replace('/guides/', '').replace('.html', '')}.jpg`]]))
-    .map(([loc, lastmod, imgs]) => urlEntry(loc, lastmod, imgs));
+  const staticEntries = STATIC_URLS.map(([loc, lastmod, imgs]) => urlEntry(loc, lastmod, imgs));
   try {
     const products = await fetchCatalog(process.env);
-    const newest = products.map(p => (p.updatedAt || '').slice(0, 10)).filter(Boolean).sort().pop() || null;
+    const newest = products.map(p => lastmodOf(p.updatedAt)).sort().pop() || null;
     const collections = COLLECTION_MATCHERS.filter(([, m]) => products.some(m)).map(([slug, m]) => {
       const imgs = products.filter(m).map(p => p.image);
       return urlEntry(`/collections/${slug}`, newest, imgs);
     });
-    const productEntries = products.map(p => urlEntry(p.productUrl, p.updatedAt ? String(p.updatedAt).slice(0, 10) : null, p.images && p.images.length ? p.images : [p.image]));
+    const productEntries = products.map(p => urlEntry(p.productUrl, lastmodOf(p.updatedAt), p.images && p.images.length ? p.images : [p.image]));
     return { statusCode: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600, s-maxage=21600' }, body: wrap(staticEntries.concat(collections, productEntries)) };
   } catch (err) {
     console.error('sitemap error:', err.message);

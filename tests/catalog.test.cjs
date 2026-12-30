@@ -165,3 +165,37 @@ test('the renamed testimony tee keeps its old address working', async () => {
   const old = await get('/products/i-thought-it-was-over-god-t-shirt--6a43291780b206a88b0fea4f');
   assert.equal(old.statusCode, 301); assert.match(old.headers.Location, /^\/products\/i-thought-it-was-over-god-had-other-plans-tee--/);
 });
+
+// ── Facts shown to shoppers, search engines and assistants ────────
+{
+  const { normalizeProduct: norm } = require('../netlify/lib/catalog');
+  const { productFacts, fabricOf, materialOf } = require('../netlify/lib/facts');
+  const { renderProductPage: renderPdp } = require('../netlify/functions/product-page');
+  const all = require('./fixtures.cjs').catalog.map(norm);
+  const find = t => all.find(p => p.cleanTitle.startsWith(t));
+
+  test('fabric keeps the measured half of the listing line and its color qualifier', () => {
+    assert.equal(productFacts(find('Faith Over Fear')).fabric, '100% combed and ring-spun cotton (color-dependent fiber blends), 6.0 oz/yd²');
+    assert.equal(productFacts(find('Built by Faith Semi')).fabric, '100% ringspun cotton (varies by color), 4.5 oz');
+    assert.equal(productFacts(find('Pray Work')).fabric, 'Medium-weight 100% cotton (solid colors)');
+    assert.equal(productFacts(find('Scripture')).fabric, '100% enzyme-washed cotton twill');
+    assert.equal(productFacts(find('Jesus Saves')).fabric, '100% polyester foam front with nylon mesh back');
+    assert.equal(fabricOf(['Tear-away label', 'A bold look']), null);
+  });
+  test('one material is declared only when it is true for every color sold', () => {
+    assert.equal(productFacts(find('Faith Over Fear')).material, null);
+    assert.equal(productFacts(find('Built by Faith Semi')).material, null);
+    assert.equal(productFacts(find('Jesus Saves')).material, null);
+    assert.equal(productFacts(find('Pray Work')).material, 'Cotton');
+    assert.equal(materialOf(['100% cotton (solid colors)'], ['White', 'Heather Grey']), null);
+  });
+  test('product page facts match its structured data and skip what the listing omits', () => {
+    const p = find('Pray Work'), html = renderPdp(p, 0, all);
+    assert.match(html, /at a glance<\/caption>/);
+    assert.match(html, /<th scope="row">Fabric<\/th><td>Medium-weight 100% cotton/);
+    assert.match(html, /"material":"Cotton"/);
+    const bare = renderPdp({ ...p, description: 'No features listed.' }, 0, all);
+    assert.doesNotMatch(bare, /<th scope="row">Fabric/);
+    assert.doesNotMatch(bare, /"material"/);
+  });
+}

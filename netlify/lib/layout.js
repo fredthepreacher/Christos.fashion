@@ -22,7 +22,7 @@ const COLLECTION_LINKS = [
   ['/collections/therapy', 'The Therapy Collection', 'Scripture & prayer statement caps', '/assets/designs/scripture-is-my-therapy.webp'],
   ['/collections/faith-over-fear', 'Faith Over Fear', 'Choose what gets the final word', '/assets/designs/faith-over-fear-clean.webp'],
   ['/collections/jesus-saves', 'Jesus Saves', 'The Gospel in two words', '/assets/designs/jesus-saves-hat-clean.webp'],
-  ['/collections/christian-shirts', 'Christian Shirts', 'Graphic tees, XS–5XL', '/assets/designs/built-by-faith-clean.webp'],
+  ['/collections/christian-shirts', 'Christian Shirts', 'Graphic tees, up to 5XL', '/assets/designs/built-by-faith-clean.webp'],
   ['/collections/christian-hats', 'Christian Hats', 'Truckers & embroidered caps', '/assets/designs/prayer-is-my-therapy.webp'],
 ];
 
@@ -31,6 +31,8 @@ const GUIDE_LINKS = [
   ['/guides/jesus-saves-meaning.html', 'What “Jesus Saves” Means'],
   ['/guides/scripture-is-my-therapy-meaning.html', 'The Therapy Collection, Explained'],
   ['/guides/pray-work-repeat-meaning.html', 'Pray. Work. Repeat. — Faith at Work'],
+  ['/guides/built-by-faith-meaning.html', 'What “Built by Faith” Means'],
+  ['/guides/i-thought-it-was-over-meaning.html', '“God Had Other Plans,” Explained'],
   ['/guides/christian-gifts-for-men.html', 'Christian Gifts for Men'],
   ['/guides/what-is-christian-streetwear.html', 'What Is Christian Streetwear?'],
 ];
@@ -57,7 +59,7 @@ function headAssets() {
   return [
     '<link rel="preload" href="/assets/fonts/inter-tight-var.woff2" as="font" type="font/woff2" crossorigin>',
     '<link rel="preload" href="/assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>',
-    '<link rel="stylesheet" href="/styles.css?v=6.3">',
+    '<link rel="stylesheet" href="/styles.css?v=6.4">',
     '<link rel="icon" href="/favicon.ico" sizes="48x48">',
     '<link rel="icon" href="/assets/brand/favicon-32.png" type="image/png" sizes="32x32">',
     '<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">',
@@ -175,7 +177,7 @@ function footer(source) {
         </div>
       </div>
       ${col('Shop', [['/shop.html', 'Shop All'], ...COLLECTION_LINKS.map(([h, n]) => [h, n])])}
-      ${col('Guides', [['/guides/', 'All Guides'], ...GUIDE_LINKS.slice(0, 5)])}
+      ${col('Guides', [['/guides/', 'All Guides'], ...GUIDE_LINKS.slice(0, 7)])}
       ${col('Help', [['/faq.html', 'FAQ'], ['/shipping.html', 'Shipping'], ['/returns.html', 'Returns & Replacements'], ['/contact.html', 'Contact'], ['/#prayer', 'Prayer Wall']])}
     </div>
     <div class="footer-scripture-bottom"><p>“He who began a good work in you will carry it to completion.”</p><cite>Philippians 1:6</cite></div>

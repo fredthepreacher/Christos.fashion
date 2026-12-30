@@ -3,6 +3,7 @@ const L = require('../lib/layout');
 const { meaningFor } = require('../lib/meanings');
 const { isPreview, acceptsOrders } = require('../lib/runtime');
 const { sizeChartFor } = require('../lib/size-charts');
+const { descriptionParts, optionGroup, optionValues, productFacts } = require('../lib/facts');
 
 // Resolve the slug from the query string OR the request path.
 //
@@ -67,19 +68,6 @@ function cleanDescription(text) {
   const plain = stripHtml(text);
   return plain || 'Premium Christian apparel designed to help believers wear their faith boldly and carry a meaningful message into everyday life.';
 }
-// Printify descriptions arrive as HTML with a "Product features" list.
-// Split them into a readable paragraph + bullet list for the details tab.
-function descriptionParts(html) {
-  const text = String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>|<\/li>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
-  const lines = text.split('\n').map(s => s.trim()).filter(Boolean);
-  const bullet = l => /^[-•·]/.test(l);
-  const strip = l => l.replace(/^[-•·]\s*/, '');
-  const careAt = lines.findIndex(l => /^care instructions:?$/i.test(l));
-  const main = careAt === -1 ? lines : lines.slice(0, careAt);
-  const care = careAt === -1 ? [] : lines.slice(careAt + 1).filter(bullet).map(strip);
-  const paras = main.filter(l => !bullet(l) && !/^product features:?$/i.test(l));
-  return { paras: paras.slice(0, 4), bullets: main.filter(bullet).map(strip).slice(0, 10), care };
-}
 function productStory(title) {
   const t = String(title || '').toLowerCase();
   if (t.includes('faith over fear')) return 'A reminder for the moment anxiety gets loud: faith doesn’t require the absence of fear — it decides who gets the final word.';
@@ -95,13 +83,6 @@ function productStory(title) {
 function audienceGender(title) {
   const t = String(title || '').toLowerCase();
   return /women|woman|female|ladies/.test(t) ? 'female' : /\bmen\b|\bmale\b/.test(t) ? 'male' : 'unisex';
-}
-function optionGroup(product, kind) {
-  return (product.options || []).find(o => String((o.type || '') + ' ' + (o.name || '')).toLowerCase().includes(kind)) || null;
-}
-function optionValues(product, kind) {
-  const g = optionGroup(product, kind);
-  return g ? g.values.map(v => v.title) : [];
 }
 function variantAttr(product, variant, kind) {
   const g = optionGroup(product, kind);
@@ -131,8 +112,8 @@ function buildProductFaq(p, { colors, sizes, lo, hi, meaning, care = [], chart =
     pairs.push([`What colors does the ${t} come in?`, `The ${t} comes in ${list(colors)}. Color availability reflects the live catalog and can change if a colorway sells out at the print provider.`]);
   }
   pairs.push([`How much does the ${t} cost?`, lo === hi
-    ? `The ${t} is ${money(lo)}. Prices come from the live catalog and are verified server-side at checkout, so you’re charged exactly what’s shown.`
-    : `The ${t} starts at ${money(lo)} and goes up to ${money(hi)} depending on size and color. Prices are verified server-side at checkout.`]);
+    ? `The ${t} is ${money(lo)}. Checkout checks the price against the live catalog, so you’re charged exactly what’s shown.`
+    : `The ${t} starts at ${money(lo)} and goes up to ${money(hi)} depending on size and color. Checkout checks the price against the live catalog, so you’re charged what the page shows.`]);
   // The supplier's own care label wins. General advice is only a fallback.
   pairs.push([`How should I wash the ${t}?`, care.length
     ? `Care instructions from our print partner: ${care.join('; ')}.${isHat ? ' Reshape a washed cap by hand and let it air dry.' : ' Washing inside out helps protect the print.'}`
@@ -152,7 +133,23 @@ function sizeChartHtml(p, chart) {
   return `<table class="size-chart"><caption>${esc(p.cleanTitle)} measurements in inches, laid flat</caption><thead><tr><th scope="col">Size</th><th scope="col">Chest width</th><th scope="col">Length</th></tr></thead><tbody>${chart.rows.map(r => `<tr><th scope="row">${esc(r.size)}</th><td>${r.width}</td><td>${r.length}</td></tr>`).join('')}</tbody></table><p class="label-hint">From our print partner’s size guide. Allow about ${inches(chart.tolerance)} either way.</p>`;
 }
 
-function productSchema(p, { canonical, desc, colors, sizes, gender, meaning, ordersOpen }) {
+// The questions a shopper asks first, answered in one place in plain HTML.
+// Rows the live listing doesn't state are left out.
+function factsHtml(p, facts, { lo, hi, meaning }) {
+  const rows = [
+    ['Fabric', facts.fabric],
+    ['Fit', facts.fit],
+    ['Sizes', facts.sizes.length > 1 ? facts.sizes.join(', ') : facts.sizeRange],
+    [facts.colors.length > 1 ? 'Colors' : 'Color', facts.colors.join(', ')],
+    ['Price', lo === hi ? money(lo) : `${money(lo)} to ${money(hi)}, by ${facts.colors.length > 1 ? 'size and color' : 'size'}`],
+    ['Verse behind it', meaning ? `${meaning.ref} (KJV)` : null],
+    ['Made', 'Printed to order in 2–7 business days'],
+    ['US shipping', `${money(L.FLAT_SHIPPING_CENTS)}, or free on orders of $${L.FREE_SHIPPING_CENTS / 100}+; 3–5 business days in transit`],
+  ].filter(([, v]) => v);
+  return `<table class="size-chart fact-table"><caption>${esc(p.cleanTitle)} at a glance</caption><tbody>${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+function productSchema(p, { canonical, desc, colors, sizes, gender, meaning, material, ordersOpen }) {
   const images = p.images && p.images.length ? p.images : (p.image ? [p.image] : []);
   const category = p.category === 'hats' ? 'Apparel & Accessories > Clothing Accessories > Hats' : 'Apparel & Accessories > Clothing > Shirts & Tops';
   const offerFor = v => ({
@@ -171,6 +168,7 @@ function productSchema(p, { canonical, desc, colors, sizes, gender, meaning, ord
     brand: { '@type': 'Brand', name: 'Christos.Fashion' },
     audience: { '@type': 'PeopleAudience', suggestedGender: gender },
     category,
+    ...(material ? { material } : {}),
   };
 
   // Multi-variant products are published as a ProductGroup with one Product
@@ -201,6 +199,7 @@ function productSchema(p, { canonical, desc, colors, sizes, gender, meaning, ord
           ...(v.image ? { image: v.image } : {}),
           ...(color ? { color } : {}),
           ...(size ? { size } : {}),
+          ...(material ? { material } : {}),
           offers: offerFor(v),
         };
       }),
@@ -229,8 +228,8 @@ function renderProductPage(p, selectedVariantId, allProducts, { ordersOpen = tru
   const inStock = p.variants.some(v => v.inStock !== false);
   const canonical = `${L.SITE}${p.productUrl}`;
   const desc = p.seoDescription;
-  const colors = optionValues(p, 'color');
-  const sizes = optionValues(p, 'size');
+  const facts = productFacts(p);
+  const { colors, sizes } = facts;
   const gender = audienceGender(p.cleanTitle);
   const meaning = meaningFor(p.slug);
   const kind = p.category === 'hats' ? 'Christian Hat' : 'Christian T-Shirt';
@@ -256,7 +255,7 @@ function renderProductPage(p, selectedVariantId, allProducts, { ordersOpen = tru
   const graph = [
     L.organizationNode(),
     L.websiteNode(),
-    productSchema(p, { canonical, desc, colors, sizes, gender, meaning, ordersOpen }),
+    productSchema(p, { canonical, desc, colors, sizes, gender, meaning, material: facts.material, ordersOpen }),
     {
       '@type': 'BreadcrumbList',
       itemListElement: [
@@ -328,7 +327,7 @@ ${L.header('shop')}
     <div class="pdp-eta"><span aria-hidden="true">📦</span><span><strong>Printed to order for you.</strong> Ships in 2–7 business days; most US orders arrive in about 5–12 business days.</span></div>
     <div class="pdp-trust"><span>🔒 Stripe-secure checkout</span><span>🚚 Free US shipping $50+</span><span>✦ ${sizeLine ? `Sizes ${sizeLine}` : 'Made to order'}</span><span>↺ Misprints made right (30 days)</span></div>
     <div class="pdp-details">
-      <details open><summary>Details</summary><div class="pdp-details-body">${parts.paras.map(x => `<p>${esc(x)}</p>`).join('') || `<p>${esc(cleanDescription(p.description))}</p>`}${detailsList}</div></details>
+      <details open><summary>Details</summary><div class="pdp-details-body">${parts.paras.map(x => `<p>${esc(x)}</p>`).join('') || `<p>${esc(cleanDescription(p.description))}</p>`}${detailsList}${factsHtml(p, facts, { lo, hi, meaning })}</div></details>
       <details><summary>Size &amp; fit</summary><div class="pdp-details-body"><p>${sizes.length > 1 ? `Available in ${esc(sizes.join(', '))}.` : (p.category === 'hats' ? 'One size with an adjustable closure — designed to fit most adults.' : 'One size, designed to fit most adults.')}</p>${chart ? `<p>${esc(chart.fit)}</p>${sizeChartHtml(p, chart)}` : ''}${sizes.length > 1 ? `<p><strong>Not sure?</strong> Lay a tee that fits you well flat and measure straight across the chest (armpit to armpit) and from the top of the shoulder to the hem. ${chart ? 'Match those two numbers to the chart, or email them to' : 'Email those two numbers to'} <a href="mailto:freddie@wavysites.com?subject=${encodeURIComponent('Sizing help: ' + p.cleanTitle)}">freddie@wavysites.com</a> and we’ll help you pick before you order.</p>` : ''}<p>Each piece is printed to order, so size changes aren’t possible once production starts.</p></div></details>
       <details><summary>Care</summary><div class="pdp-details-body">${parts.care.length ? `<ul>${parts.care.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<p>${p.category === 'hats' ? 'Spot clean with cool water and mild detergent; air dry. Avoid the washer and dryer.' : 'Machine wash cold, inside out, with like colors. Tumble dry low. Don’t iron directly on the print.'}</p>`}</div></details>
       <details><summary>Shipping &amp; replacements</summary><div class="pdp-details-body"><p>US only. $5.99 flat under $50, free on $50+. Damaged, defective or misprinted items are made right when reported within 30 days of delivery. <a href="/shipping.html">Shipping policy</a> · <a href="/returns.html">Replacement policy</a></p></div></details>

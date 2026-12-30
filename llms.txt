@@ -1,6 +1,6 @@
 # Christos.Fashion
 
-> Christos.Fashion is a US-based Christian apparel brand that makes made-to-order faith t-shirts and hats — including Faith Over Fear, Jesus Saves, Pray Work Repeat and the Therapy Collection. "Christos" (Χριστός) is the Greek word for Christ. Tees run XS–5XL depending on the design, hats are adjustable, US shipping is free on orders of $50+ ($5.99 flat below), and checkout is secured by Stripe. Products are printed to order through Printify and ship within the United States only.
+> Christos.Fashion is a US-based Christian apparel brand that makes made-to-order faith t-shirts and hats — including Faith Over Fear, Jesus Saves, Pray Work Repeat and the Therapy Collection. "Christos" (Χριστός) is the Greek word for Christ. Tees come in sizes up to 5XL depending on the design, hats are adjustable, US shipping is free on orders of $50+ ($5.99 flat below), and checkout is secured by Stripe. Products are printed to order through Printify and ship within the United States only.
 
 Key facts:
 - Website: https://christos.fashion — email: freddie@wavysites.com
@@ -23,6 +23,8 @@ Key facts:
 - [What does "Jesus Saves" mean?](https://christos.fashion/guides/jesus-saves-meaning.html)
 - ["Scripture Is My Therapy" and "Prayer Is My Therapy" — what they mean](https://christos.fashion/guides/scripture-is-my-therapy-meaning.html)
 - [Pray. Work. Repeat. — faith and work](https://christos.fashion/guides/pray-work-repeat-meaning.html)
+- [What does "Built by Faith" mean?](https://christos.fashion/guides/built-by-faith-meaning.html)
+- ["I Thought It Was Over, God Had Other Plans": meaning](https://christos.fashion/guides/i-thought-it-was-over-meaning.html)
 - [Christian gifts for men](https://christos.fashion/guides/christian-gifts-for-men.html)
 - [What is Christian streetwear?](https://christos.fashion/guides/what-is-christian-streetwear.html)
 
