@@ -28,10 +28,23 @@ function isPreview(event) {
 
 function isLiveStripeKey(key) { return /^(sk|rk)_live_/.test(String(key || '')); }
 
-// Production checkout is fail-closed until retail tax registration and calculation
-// have been reviewed. Explicitly enable only after the hold is approved for release.
+// How sales tax is worked out at checkout. 'stripe' asks Stripe Tax for the
+// amount (see lib/sales-tax.js). Anything else means no tax is collected.
+function salesTaxMode() { return process.env.CHRISTOS_SALES_TAX === 'stripe' ? 'stripe' : ''; }
+
+// Production checkout is fail-closed: it opens only when the owner has released
+// the hold AND sales tax collection is configured. One without the other keeps
+// it paused, so the store cannot start selling without collecting tax.
 function isCheckoutPaused(event) {
-  return !isPreview(event) && process.env.CHRISTOS_CHECKOUT_ENABLED !== 'true';
+  return !isPreview(event) && (process.env.CHRISTOS_CHECKOUT_ENABLED !== 'true' || !salesTaxMode());
 }
 
-module.exports = { hostOf, isPreviewHost, isPreview, isLiveStripeKey, isCheckoutPaused };
+// Can a shopper place an order on this deploy right now? Pages, structured data
+// and the product feed use this so they never advertise what cannot be bought.
+// A preview takes orders only with a Stripe test key.
+function acceptsOrders(event) {
+  const key = process.env.STRIPE_SECRET_KEY;
+  return isPreview(event) ? !!key && !isLiveStripeKey(key) : !isCheckoutPaused(event);
+}
+
+module.exports = { hostOf, isPreviewHost, isPreview, isLiveStripeKey, salesTaxMode, isCheckoutPaused, acceptsOrders };

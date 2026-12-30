@@ -47,8 +47,11 @@
     dispatch(name, params || {});
   };
 
-  fetch('/api/public-config', { credentials: 'same-origin' })
-    .then(r => r.ok ? r.json() : Promise.reject(new Error('config unavailable')))
+  // Shared with js/site.js, so the page asks for it once.
+  window.cfConfig = fetch('/api/public-config', { credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : Promise.reject(new Error('config unavailable')));
+
+  window.cfConfig
     .then(cfg => {
       config = cfg || {};
       if (!hasAnyDestination()) return;          // nothing configured → stay silent
@@ -212,25 +215,28 @@
   function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 
   // ---- consent ---------------------------------------------------------
+  // A small card, not a wall: it must never sit on top of a price or a buy
+  // button. The stylesheet keeps it clear of both, and --consent-h lets the
+  // sticky buy bar move up while the card is open.
   function showConsent() {
     if (document.getElementById('cf-consent')) return;
-    const el = document.createElement('div');
+    const el = document.createElement('section');
     el.id = 'cf-consent';
     el.className = 'cf-consent';
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Analytics and advertising preference');
-    el.innerHTML = '<p>We use analytics and advertising measurement tools, including Google Analytics and the Meta Pixel, to understand site performance and measure ads. You can accept or decline non-essential tracking.</p><div><button type="button" class="btn btn-primary btn-sm" data-consent="accept">Accept</button><button type="button" class="btn btn-outline btn-sm" data-consent="decline">Decline</button><a href="/privacy.html">Privacy</a></div>';
+    el.setAttribute('aria-label', 'Tracking preference');
+    el.innerHTML = '<p>May we use Google and Meta tools to measure visits and ads? They load only if you accept. <a href="/privacy.html">Privacy</a></p><div><button type="button" class="btn btn-outline btn-sm" data-consent="decline">Decline</button><button type="button" class="btn btn-outline btn-sm" data-consent="accept">Accept</button></div>';
     document.body.appendChild(el);
-    el.querySelector('[data-consent="accept"]').addEventListener('click', () => {
-      localStorage.setItem(CONSENT_KEY, 'accepted');
+    document.documentElement.style.setProperty('--consent-h', el.offsetHeight + 10 + 'px');
+    const close = choice => {
+      try { localStorage.setItem(CONSENT_KEY, choice); } catch (e) { /* private mode: asked again next visit */ }
       el.remove();
-      start();
-    });
+      document.documentElement.style.removeProperty('--consent-h');
+    };
+    el.querySelector('[data-consent="accept"]').addEventListener('click', () => { close('accepted'); start(); });
     el.querySelector('[data-consent="decline"]').addEventListener('click', () => {
-      localStorage.setItem(CONSENT_KEY, 'declined');
+      close('declined');
       declined = true;
       queue = [];
-      el.remove();
     });
   }
 })();

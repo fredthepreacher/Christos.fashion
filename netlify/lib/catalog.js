@@ -7,6 +7,11 @@ const PRODUCT_OVERRIDES = {
   '6a432a94a19392bba5093566': {
     title: 'Built by Faith Semi-Fitted Tee | Christian Cross Typography, Inspirational Faith Shirt',
   },
+  // Printify's title stops mid-sentence ("I Thought It Was Over God"). The shirt
+  // reads "I thought it was over. God had other plans."
+  '6a43291780b206a88b0fea4f': {
+    title: 'I Thought It Was Over, God Had Other Plans Tee | Christian Testimony Shirt',
+  },
   '6a431946030b9049f40d7dc5': {
     title: 'Jesus Saves Trucker Hat | Christian Snapback Cap',
     // Printify calls this colorway "Black" after its brim and mesh, but the
@@ -80,29 +85,32 @@ function collectionTags(product) {
   return Array.from(new Set(out));
 }
 
+// Search and social descriptions: what it is, the verse, and buying facts taken
+// from the live catalog, so sizes and colors can never go stale.
+const DESIGN_LINES = [
+  ['faith over fear', 'Faith Over Fear t-shirt with gold cross lettering, from 2 Timothy 1:7. Relaxed, boxy cotton tee'],
+  ['jesus saves', 'Jesus Saves trucker hat: white foam front, black mesh back, adjustable snapback. A bold Christian hat from Romans 10:13'],
+  ['scripture is my therapy', 'Scripture Is My Therapy embroidered cap, inspired by Psalm 119:105. Adjustable Christian hat'],
+  ['prayer is my therapy', 'Prayer Is My Therapy embroidered hat, inspired by Philippians 4:6. Adjustable Christian cap'],
+  ['built by faith semi-fitted', 'Built by Faith semi-fitted tee with gold cross lettering, from 2 Corinthians 5:7. Lightweight cotton'],
+  ['built by faith', 'Built by Faith Christian t-shirt with gold cross lettering, from 2 Corinthians 5:7. Soft cotton tee'],
+  ['pray work repeat', 'Pray. Work. Repeat. Christian t-shirt in gold lettering, inspired by Colossians 3:23. Everyday cotton tee'],
+  ['work hard god first', 'Work Hard, God First Christian t-shirt, inspired by Matthew 6:33. Soft cotton tee'],
+  ['thought it was over', '“I thought it was over. God had other plans.” Christian testimony t-shirt from Romans 8:28. Soft cotton tee'],
+];
+
 function seoDescription(product) {
   const title = cleanTitle(product.title);
   const lower = title.toLowerCase();
-  if (lower.includes('faith over fear')) {
-    return 'Shop the Faith Over Fear Christian apparel design from Christos.Fashion — a bold reminder to choose trust over anxiety and wear your faith into everyday life.';
-  }
-  if (lower.includes('jesus saves')) {
-    return 'Shop the Jesus Saves Christian hat from Christos.Fashion — a bold, everyday faith statement designed to start Gospel-centered conversations wherever you go.';
-  }
-  if (lower.includes('scripture is my therapy')) {
-    return 'Shop Scripture Is My Therapy Christian apparel from Christos.Fashion — a faith-forward statement about finding truth, perspective, and encouragement in God’s Word.';
-  }
-  if (lower.includes('jesus is my therapy')) {
-    return 'Shop Jesus Is My Therapy Christian apparel from Christos.Fashion — a bold statement of faith centered on hope, peace, and dependence on Jesus Christ.';
-  }
-  if (lower.includes('god is my therapy')) {
-    return 'Shop God Is My Therapy Christian apparel from Christos.Fashion — a modern faith statement about bringing life, stress, and struggle back to God.';
-  }
-  if (lower.includes('prayer is my therapy')) {
-    return 'Shop Prayer Is My Therapy Christian apparel from Christos.Fashion — a wearable reminder to bring every burden, question, and victory to God in prayer.';
-  }
-  if (lower.includes('christ is my therapy')) {
-    return 'Shop Christ Is My Therapy Christian apparel from Christos.Fashion — a bold declaration that points daily life, healing, hope, and identity back to Christ.';
+  const line = DESIGN_LINES.find(([key]) => lower.includes(key));
+  if (line) {
+    const values = kind => (product.options || []).filter(o => new RegExp(kind, 'i').test(`${o.type || ''} ${o.name || ''}`)).flatMap(o => o.values.map(v => v.title));
+    const sizes = values('size'), colors = values('colou?r');
+    const facts = [
+      colors.length > 1 ? `${colors.length} colors` : '',
+      sizes.length > 1 ? `sizes ${sizes[0]}–${sizes[sizes.length - 1]}` : '',
+    ].filter(Boolean).join(', ');
+    return `${line[1]}${facts ? `, ${facts}` : ''}. Free US shipping on $50+.`;
   }
   const plain = stripHtml(product.description);
   if (plain.length >= 90) return plain.slice(0, 157).replace(/\s+\S*$/, '') + '…';
@@ -188,6 +196,8 @@ function normalizeProduct(p) {
   const category = tagToCategory(p.tags || [], title);
   const product = {
     id: p.id,
+    // Which blank garment this is printed on; see size-charts.js.
+    blueprintId: Number(p.blueprint_id) || null,
     title,
     cleanTitle: cleanTitle(title),
     description,

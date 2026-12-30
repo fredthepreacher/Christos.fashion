@@ -6,12 +6,20 @@ const { catalog } = require('./fixtures.cjs');
 
 const RealStripe = require('stripe');
 const real = new RealStripe('sk_test_offline');
-let intents, creates, printifyOrders, printify, keys, stripeDown;
+let intents, creates, printifyOrders, printify, keys, stripeDown, tax;
 const tick = () => new Promise(r => setTimeout(r, Math.random() * 4));
 const HOUR = 3600e3;
 // Pretends the earlier attempt started an hour ago, so it counts as settled.
 const age = i => { intents.get(i.id).metadata.fulfillment_at = String(Date.now() - HOUR); };
 const fakeStripe = () => ({
+  // Florida-style answer: a rate on goods and shipping, only for Florida.
+  tax: { calculations: { async create(params) {
+    tax.calls.push(params);
+    if (tax.down) throw new Error('tax down');
+    const goods = params.line_items.reduce((n, l) => n + l.amount, 0) + (params.shipping_cost ? params.shipping_cost.amount : 0);
+    const due = params.customer_details.address.state === 'FL' ? Math.round(goods * tax.rate) : 0;
+    return { id: 'taxcalc_' + tax.calls.length, tax_amount_exclusive: due, amount_total: goods + due + (tax.wrongTotal ? 1 : 0) };
+  } } },
   webhooks: real.webhooks,
   paymentIntents: {
     async create(params, options) {
@@ -48,6 +56,8 @@ const hook = require('../netlify/functions/stripe-webhook');
 const status = require('../netlify/functions/payment-status');
 
 beforeEach(() => {
+  tax = { calls: [], rate: 0, down: false, wrongTotal: false };
+  process.env.CHRISTOS_SALES_TAX = 'stripe';
   intents = new Map(); keys = new Map(); stripeDown = false; creates = []; printifyOrders = []; printify = { create: 200, list: 200, product: 200 };
   process.env.STRIPE_SECRET_KEY = 'sk_test_offline';
   process.env.CHRISTOS_CHECKOUT_ENABLED = 'true';
@@ -93,6 +103,38 @@ test('production checkout is paused by default before any Stripe or Printify cal
   process.env.STRIPE_SECRET_KEY = 'sk_live_fake';
   assert.equal((await call({ items: [item(HAT, 84650)] }, 'deploy-preview-5--christfashion.netlify.app')).code, 403);
   assert.equal(creates.length, 1);
+});
+
+test('checkout stays paused in production until sales tax is set up too', async () => {
+  const cfg = require('../netlify/functions/public-config');
+  for (const mode of [undefined, '', 'none', 'true']) {
+    if (mode === undefined) delete process.env.CHRISTOS_SALES_TAX; else process.env.CHRISTOS_SALES_TAX = mode;
+    assert.equal((await call({ items: [item(HAT, 84650)] })).code, 503, String(mode));
+    assert.equal(JSON.parse((await cfg.handler({ headers: { host: 'christos.fashion' } })).body).checkoutPaused, true, String(mode));
+  }
+  assert.equal(creates.length, 0); assert.equal(tax.calls.length, 0);
+});
+
+test('Florida tax is added on its own line, stored apart, and never charged twice', async () => {
+  tax.rate = 0.07;
+  const quote = await call({ items: [item(HAT, 84650)], quoteOnly: true });
+  assert.deepEqual(quote.body, { subtotalCents: 2331, shippingCents: 599, taxCents: 205, totalCents: 3135 });
+  assert.equal(creates.length, 0, 'a quote creates no payment');
+  const paid = await call({ items: [item(HAT, 84650)] });
+  assert.equal(paid.body.totalCents, 3135); assert.equal(creates[0].params.amount, 3135);
+  assert.equal(creates[0].params.metadata.sales_tax, 205);
+  await call({ items: [item(HAT, 84650)] });
+  assert.equal(intents.size, 1, 'a retry reuses the same payment even though the tax was looked up again');
+  const georgia = await call({ items: [item(HAT, 84650)], shipping: { ...ship, state: 'GA', zip: '30301' }, quoteOnly: true });
+  assert.equal(georgia.body.taxCents, 0);
+  const sent = tax.calls[0];
+  assert.equal(sent.line_items[0].tax_code, 'txcd_30011000'); assert.equal(sent.shipping_cost.amount, 599); assert.equal(sent.customer_details.address.postal_code, '33101');
+});
+
+test('no charge when tax cannot be worked out or does not add up', async () => {
+  tax.down = true; assert.equal((await call({ items: [item(HAT, 84650)] })).body.code, 'tax_unavailable');
+  tax.down = false; tax.wrongTotal = true; assert.equal((await call({ items: [item(HAT, 84650)] })).body.code, 'tax_unavailable');
+  assert.equal(creates.length, 0);
 });
 
 test('price, currency and shipping come from the server, whatever the browser sends', async () => {
@@ -288,4 +330,13 @@ test('tracking IDs are served on the live site only', async () => {
   const { handler } = require('../netlify/functions/public-config'); process.env.META_PIXEL_ID = '1';
   const at = async host => JSON.parse((await handler({ headers: { host } })).body).metaPixelId;
   assert.equal(await at('christos.fashion'), '1'); assert.equal(await at('deploy-preview-1--christfashion.netlify.app'), ''); delete process.env.META_PIXEL_ID;
+});
+test('a taxed order is fulfilled, and ads revenue leaves the tax out', async () => {
+  tax.rate = 0.07; const i = await paidIntent([item(HAT, 84650)]);
+  assert.equal((await deliver(i)).statusCode, 200); assert.equal(printifyOrders.length, 1);
+  i.status = 'succeeded'; i.livemode = true;
+  const r = JSON.parse((await status.handler({ httpMethod: 'GET', queryStringParameters: { order: i.id } })).body);
+  assert.equal(r.total, 31.35); assert.equal(r.value, 29.3); assert.equal(r.tax, 2.05);
+  const short = await paidIntent([item(FOF, 103522)]); short.amount_received -= 1;
+  assert.equal((await deliver(short)).statusCode, 500, 'tax counts towards what must be paid');
 });

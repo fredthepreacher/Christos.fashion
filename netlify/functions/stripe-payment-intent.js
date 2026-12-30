@@ -22,7 +22,8 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { createHash } = require('node:crypto');
 const { encodeLineItems, LINE_ITEMS_KEY } = require('../lib/order-metadata');
-const { isPreview, isLiveStripeKey, isCheckoutPaused } = require('../lib/runtime');
+const { isPreview, isLiveStripeKey, isCheckoutPaused, salesTaxMode } = require('../lib/runtime');
+const { calculateSalesTax } = require('../lib/sales-tax');
 const PRINTIFY_BASE = 'https://api.printify.com/v1';
 
 // Flat shipping cost in cents. Adjust or add logic for free-shipping threshold.
@@ -55,7 +56,8 @@ exports.handler = async (event) => {
     return cors(400, JSON.stringify({ error: 'Invalid JSON body' }));
   }
 
-  const { items: rawItems, shipping, meta, attemptId } = body || {};
+  // quoteOnly returns the full total, tax included, without creating a payment.
+  const { items: rawItems, shipping, meta, attemptId, quoteOnly } = body || {};
 
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     return cors(400, JSON.stringify({ error: 'Cart is empty' }));
@@ -113,6 +115,7 @@ exports.handler = async (event) => {
     // Verify prices server-side by fetching each product from Printify
     let subtotalCents = 0;
     const lineItems = [];
+    const pricedLines = [];
 
     for (const item of items) {
       const res = await fetch(
@@ -147,11 +150,27 @@ exports.handler = async (event) => {
         variant_id: variant.id,
         quantity: qty,
       });
+      pricedLines.push({ reference: `${product.id}:${variant.id}`, amountCents: variant.price * qty, quantity: qty });
     }
 
     const shippingCents =
       subtotalCents >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : SHIPPING_COST_CENTS;
-    const totalCents = subtotalCents + shippingCents;
+
+    // If tax cannot be worked out, nothing is charged: guessing would leave the
+    // store owing the difference.
+    let tax = { taxCents: 0, calculationId: '' };
+    if (salesTaxMode()) {
+      try {
+        tax = await calculateSalesTax(stripe, { lines: pricedLines, shippingCents, shipping });
+      } catch (err) {
+        console.error('sales tax calculation failed:', err.message);
+        return cors(503, JSON.stringify({ error: 'We could not work out sales tax for that address. You have not been charged. Please check the address and try again.', code: 'tax_unavailable' }));
+      }
+    }
+    const taxCents = tax.taxCents;
+    const totalCents = subtotalCents + shippingCents + taxCents;
+    const totals = { subtotalCents, shippingCents, taxCents, totalCents };
+    if (quoteOnly === true) return cors(200, JSON.stringify(totals));
 
     // Create Stripe PaymentIntent
     const params = {
@@ -167,6 +186,9 @@ exports.handler = async (event) => {
         [LINE_ITEMS_KEY]: encodeLineItems(lineItems),
         subtotal:   subtotalCents,
         shipping_cost: shippingCents,
+        // Sales tax held for the state, kept apart so it can be reported and is
+        // never counted as revenue.
+        ...(salesTaxMode() ? { sales_tax: taxCents, tax_calculation: tax.calculationId } : {}),
         // Meta Conversions API attribution signals, captured here because the
         // webhook that reports the Purchase has no browser context of its own.
         // These are opaque ad-click/browser identifiers, not personal data.
@@ -191,16 +213,16 @@ exports.handler = async (event) => {
     // Same checkout attempt + same order = same PaymentIntent. A double click,
     // a retry after a declined card or a retry after a dropped connection can
     // therefore never produce a second charge.
+    // The tax calculation id is new on every request, so it stays out of the key.
+    const fingerprint = JSON.stringify(params, (k, v) => (k === 'tax_calculation' ? undefined : v));
     const options = /^[A-Za-z0-9-]{16,64}$/.test(String(attemptId || ''))
-      ? { idempotencyKey: 'cf_' + createHash('sha256').update(attemptId + JSON.stringify(params)).digest('hex') }
+      ? { idempotencyKey: 'cf_' + createHash('sha256').update(attemptId + fingerprint).digest('hex') }
       : undefined;
     const paymentIntent = await stripe.paymentIntents.create(params, options);
 
     return cors(200, JSON.stringify({
       clientSecret:   paymentIntent.client_secret,
-      subtotalCents,
-      shippingCents,
-      totalCents,
+      ...totals,
     }));
   } catch (err) {
     // Every message the shopper can act on is returned as an explicit 4xx
