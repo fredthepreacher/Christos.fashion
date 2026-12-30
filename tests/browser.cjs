@@ -92,6 +92,28 @@ let pass = 0, fail = 0;
       assert.doesNotMatch(JSON.stringify(await page.evaluate(() => dataLayer.map(a => Array.from(a)))), /example\.com|Test Shopper|33101/);
       await page.reload(); await page.waitForTimeout(1900); assert.equal((await ev('purchase')).length, 0); assert.equal(await page.evaluate(() => JSON.parse(localStorage.cf_cart_v1).length), 0);
     });
+    await run('sales tax shows before Pay, is charged once, and is left out of ads revenue', async ({ page, state, ev, shot }) => {
+      await state({ taxRate: 0.07 }); await bag(page, [HAT]); await page.goto(B + '/checkout.html');
+      assert.equal(await page.textContent('#summary-tax'), 'Enter your address');
+      await fill(page); await page.locator('#zip').blur(); await page.waitForSelector('#summary-tax:has-text("$2.05")');
+      assert.equal(await page.textContent('#pay-amount'), '$31.35'); assert.equal((await state()).creates, 0); await shot('checkout-tax');
+      await page.click('#pay-btn'); await page.waitForURL(/order-success/); await page.waitForTimeout(1900);
+      assert.equal((await state()).intents[0].amount, 3135); assert.equal((await ev('purchase'))[0].value, 29.3);
+    });
+    await run('orders closed: said on the page, the top bar and the bag', async ({ page, state, shot }) => {
+      await state({ checkoutPaused: true }); await page.goto(B + FOF + '?variant=103522'); assert.match(await page.textContent('.orders-note'), /Orders open soon/);
+      await page.waitForSelector('.announce-rotator:has-text("Orders open soon")'); await shot('orders-closed');
+      await page.click('#product-add'); await page.waitForTimeout(900);
+      if (!(await page.locator('#cart-drawer.open').count())) await page.locator('.toast-link').first().click();
+      assert.equal(await page.textContent('.cart-checkout-btn'), 'Checkout opens soon'); assert.equal(await page.getAttribute('.cart-checkout-btn', 'href'), null); await page.waitForTimeout(400); await shot('bag-closed');
+    });
+    await run('tracking choice never covers the price, the buy button or the tab bar', async ({ page, shot }) => {
+      await page.goto(B + FOF + '?variant=103522'); await page.waitForSelector('#cf-consent'); await shot('consent');
+      const hits = () => page.evaluate(() => { const c = document.getElementById('cf-consent').getBoundingClientRect(); return ['#pdp-price', '#product-add', 'h1', '.tabbar', '#pdp-sticky'].filter(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && r.top < innerHeight && r.bottom > 0 && !(r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom); }); });
+      assert.deepEqual(await hits(), []);
+      await page.evaluate(() => document.getElementById('product-faq').scrollIntoView()); await page.waitForTimeout(900); assert.deepEqual((await hits()).filter(s => s !== 'h1'), []);
+      assert.ok((await page.locator('#cf-consent .btn').first().boundingBox()).height >= 44); await page.click('[data-consent=decline]'); assert.equal(await page.locator('#cf-consent').count(), 0);
+    }, { consent: null });
     await run('sandbox checkout confirms test mode without recording a purchase', async ({ page, state, ev }) => {
       await state({ testMode: true }); await bag(page, [HAT]); await page.goto(B + '/checkout.html'); await fill(page);
       await page.click('#pay-btn'); await page.waitForURL(/order-success/); await page.waitForTimeout(1900);

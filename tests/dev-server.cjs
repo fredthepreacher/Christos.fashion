@@ -4,10 +4,13 @@
 const zlib = require('node:zlib'), http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { catalog } = require('./fixtures.cjs');
 const root = path.join(__dirname, '..');
-Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_offline', CHRISTOS_CHECKOUT_ENABLED: 'true', PRINTIFY_API_KEY: 'fake', PRINTIFY_SHOP_ID: '1', GA4_MEASUREMENT_ID: 'G-TESTONLY', GOOGLE_ADS_ID: 'AW-TESTONLY', GOOGLE_ADS_PURCHASE_LABEL: 'label' });
-const state = { intents: new Map(), forms: [], formStatus: 200, creates: 0, testMode: false };
+Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_offline', CHRISTOS_CHECKOUT_ENABLED: 'true', CHRISTOS_SALES_TAX: 'stripe', PRINTIFY_API_KEY: 'fake', PRINTIFY_SHOP_ID: '1', GA4_MEASUREMENT_ID: 'G-TESTONLY', GOOGLE_ADS_ID: 'AW-TESTONLY', GOOGLE_ADS_PURCHASE_LABEL: 'label' });
+const state = { intents: new Map(), forms: [], formStatus: 200, creates: 0, testMode: false, taxRate: 0 };
 require('stripe');
-require.cache[require.resolve('stripe')].exports = () => ({ paymentIntents: {
+require.cache[require.resolve('stripe')].exports = () => ({ tax: { calculations: { async create(p) {
+  const goods = p.line_items.reduce((n, l) => n + l.amount, 0) + (p.shipping_cost ? p.shipping_cost.amount : 0), due = Math.round(goods * state.taxRate);
+  return { id: 'taxcalc_dev', tax_amount_exclusive: due, amount_total: goods + due };
+} } }, paymentIntents: {
   async create(p, o) {
     state.creates++;
     const old = [...state.intents.values()].find(i => o && i.key === o.idempotencyKey); if (old) return old;
@@ -42,7 +45,7 @@ const server = http.createServer(async (req, res) => {
     return head(code, res._gzip ? { ...h, 'Content-Encoding': 'gzip' } : h);
   };
   const send = (code, type, b) => { res.writeHead(code, { 'Content-Type': type }); res.end(b); };
-  if (u.pathname === '/__state') { if (req.method === 'POST') { const s = JSON.parse(body); if (s.intent) state.intents.get(s.intent).status = s.status; if (s.formStatus) state.formStatus = s.formStatus; if (typeof s.testMode === 'boolean') state.testMode = s.testMode; if (typeof s.checkoutPaused === 'boolean') process.env.CHRISTOS_CHECKOUT_ENABLED = s.checkoutPaused ? 'false' : 'true'; if (s.reset) { process.env.CHRISTOS_CHECKOUT_ENABLED = 'true'; state.intents.clear(); state.forms = []; state.creates = 0; state.formStatus = 200; state.testMode = false; } } return send(200, 'application/json', JSON.stringify({ intents: [...state.intents.values()], forms: state.forms, creates: state.creates })); }
+  if (u.pathname === '/__state') { if (req.method === 'POST') { const s = JSON.parse(body); if (s.intent) state.intents.get(s.intent).status = s.status; if (s.formStatus) state.formStatus = s.formStatus; if (typeof s.testMode === 'boolean') state.testMode = s.testMode; if (typeof s.taxRate === 'number') state.taxRate = s.taxRate; if (typeof s.checkoutPaused === 'boolean') process.env.CHRISTOS_CHECKOUT_ENABLED = s.checkoutPaused ? 'false' : 'true'; if (s.reset) { process.env.CHRISTOS_CHECKOUT_ENABLED = 'true'; state.intents.clear(); state.forms = []; state.creates = 0; state.formStatus = 200; state.testMode = false; state.taxRate = 0; } } return send(200, 'application/json', JSON.stringify({ intents: [...state.intents.values()], forms: state.forms, creates: state.creates })); }
   if (u.pathname === '/.netlify/images') return send(200, 'image/svg+xml', mockup(u.searchParams.get('url')));
   if (req.method === 'POST' && !u.pathname.startsWith('/api/')) { state.forms.push(body); return send(state.formStatus, 'text/html', 'ok'); }
   let name = null, q = Object.fromEntries(u.searchParams);

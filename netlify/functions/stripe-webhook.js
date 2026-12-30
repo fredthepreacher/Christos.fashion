@@ -87,7 +87,7 @@ exports.handler = async (event) => {
   }
 
   // The amount Stripe collected must cover what this order was priced at.
-  const expected = Number(metadata.subtotal) + Number(metadata.shipping_cost);
+  const expected = Number(metadata.subtotal) + Number(metadata.shipping_cost) + (Number(metadata.sales_tax) || 0);
   if (intent.currency !== 'usd' || (Number.isFinite(expected) && Number(intent.amount_received) < expected)) {
     console.error('NEEDS REVIEW: amount or currency mismatch on', intent.id);
     return { statusCode: 500, body: 'Payment does not match the order; not fulfilled' };
@@ -223,7 +223,8 @@ async function reportPurchaseToMeta(intent, lineItems) {
       }),
       customData: {
         currency: String(intent.currency || 'usd').toUpperCase(),
-        value: Number(intent.amount || 0) / 100,
+        // Sales tax belongs to the state, so it is not part of the sale's value.
+        value: (Number(intent.amount || 0) - (Number(intent.metadata.sales_tax) || 0)) / 100,
         content_type: 'product',
         content_ids: contents.map(c => c.id),
         contents,

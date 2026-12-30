@@ -1,7 +1,8 @@
 const { fetchCatalog, findProduct, publicProduct, stripHtml } = require('../lib/catalog');
 const L = require('../lib/layout');
 const { meaningFor } = require('../lib/meanings');
-const { isPreview } = require('../lib/runtime');
+const { isPreview, acceptsOrders } = require('../lib/runtime');
+const { sizeChartFor } = require('../lib/size-charts');
 
 // Resolve the slug from the query string OR the request path.
 //
@@ -52,7 +53,7 @@ async function handle(event) {
     // -1 marks a ?variant= that is not a number, so the page can say the
     // option is gone instead of silently showing something else.
     const variantId = variantQ ? (Number(variantQ) || -1) : 0;
-    return htmlResponse(200, renderProductPage(product, variantId, products), 'index, follow, max-image-preview:large, max-snippet:-1');
+    return htmlResponse(200, renderProductPage(product, variantId, products, { ordersOpen: acceptsOrders(event) }), 'index, follow, max-image-preview:large, max-snippet:-1');
   } catch (err) {
     console.error('product-page error:', err.message);
     return htmlResponse(503, errorPage(), 'noindex, nofollow');
@@ -113,7 +114,7 @@ function variantAttr(product, variant, kind) {
 // come from the live Printify catalog; shipping and returns answers mirror
 // shipping.html and returns.html so the site never contradicts itself. No
 // ratings, review counts, stock numbers or delivery promises are fabricated.
-function buildProductFaq(p, { colors, sizes, lo, hi, meaning, care = [] }) {
+function buildProductFaq(p, { colors, sizes, lo, hi, meaning, care = [], chart = null }) {
   const t = p.cleanTitle;
   const isHat = p.category === 'hats';
   const list = arr => arr.length > 1 ? arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1] : (arr[0] || '');
@@ -124,6 +125,7 @@ function buildProductFaq(p, { colors, sizes, lo, hi, meaning, care = [] }) {
     pairs.push([`What size is the ${t}?`, `The ${t} is one size, designed to fit most adults.${isHat ? ' It has an adjustable closure at the back.' : ''}`]);
   } else if (sizes.length) {
     pairs.push([`What sizes does the ${t} come in?`, `The ${t} is available in ${list(sizes)}. Because each item is printed to order, check the size before ordering — made-to-order items aren’t exchanged for size preference.`]);
+    if (chart) pairs.push([`How does the ${t} fit?`, `${chart.fit} Laid flat, a size ${chart.rows[Math.floor((chart.rows.length - 1) / 2)].size} measures about ${inches(chart.rows[Math.floor((chart.rows.length - 1) / 2)].width)} across the chest and ${inches(chart.rows[Math.floor((chart.rows.length - 1) / 2)].length)} long. The full chart is under Size & fit.`]);
   }
   if (colors.length) {
     pairs.push([`What colors does the ${t} come in?`, `The ${t} comes in ${list(colors)}. Color availability reflects the live catalog and can change if a colorway sells out at the print provider.`]);
@@ -145,7 +147,12 @@ function buildProductFaq(p, { colors, sizes, lo, hi, meaning, care = [] }) {
   return pairs;
 }
 
-function productSchema(p, { canonical, desc, colors, sizes, gender, meaning }) {
+function inches(n) { return `${Number(n)}″`; }
+function sizeChartHtml(p, chart) {
+  return `<table class="size-chart"><caption>${esc(p.cleanTitle)} measurements in inches, laid flat</caption><thead><tr><th scope="col">Size</th><th scope="col">Chest width</th><th scope="col">Length</th></tr></thead><tbody>${chart.rows.map(r => `<tr><th scope="row">${esc(r.size)}</th><td>${r.width}</td><td>${r.length}</td></tr>`).join('')}</tbody></table><p class="label-hint">From our print partner’s size guide. Allow about ${inches(chart.tolerance)} either way.</p>`;
+}
+
+function productSchema(p, { canonical, desc, colors, sizes, gender, meaning, ordersOpen }) {
   const images = p.images && p.images.length ? p.images : (p.image ? [p.image] : []);
   const category = p.category === 'hats' ? 'Apparel & Accessories > Clothing Accessories > Hats' : 'Apparel & Accessories > Clothing > Shirts & Tops';
   const offerFor = v => ({
@@ -154,7 +161,8 @@ function productSchema(p, { canonical, desc, colors, sizes, gender, meaning }) {
     priceCurrency: 'USD',
     price: (v.price / 100).toFixed(2),
     itemCondition: 'https://schema.org/NewCondition',
-    availability: v.inStock !== false ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    // Never InStock while checkout is closed: the offer could not be bought.
+    availability: ordersOpen && v.inStock !== false ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
     seller: { '@id': `${L.SITE}/#organization` },
     shippingDetails: L.shippingDetailsNode(),
     hasMerchantReturnPolicy: { '@id': `${L.SITE}/#return-policy` },
@@ -214,7 +222,7 @@ function productSchema(p, { canonical, desc, colors, sizes, gender, meaning }) {
   };
 }
 
-function renderProductPage(p, selectedVariantId, allProducts) {
+function renderProductPage(p, selectedVariantId, allProducts, { ordersOpen = true } = {}) {
   const prices = p.variants.map(v => v.price);
   const lo = Math.min(...prices), hi = Math.max(...prices);
   const selectedVariant = p.variants.find(v => Number(v.id) === Number(selectedVariantId)) || null;
@@ -229,7 +237,8 @@ function renderProductPage(p, selectedVariantId, allProducts) {
   const fullTitle = `${p.cleanTitle} — ${kind} | Christos.Fashion`;
   const title = fullTitle.length <= 65 ? fullTitle : `${p.cleanTitle} | Christos.Fashion`;
   const parts = descriptionParts(p.description);
-  const faqPairs = buildProductFaq(p, { colors, sizes, lo, hi, meaning, care: parts.care });
+  const chart = sizeChartFor(p, sizes);
+  const faqPairs = buildProductFaq(p, { colors, sizes, lo, hi, meaning, care: parts.care, chart });
   const imageList = (selectedVariant?.images?.length ? selectedVariant.images : p.images && p.images.length ? p.images : [p.image]).filter(Boolean);
   const primaryImage = imageList[0] || null;
   const soldOut = selectedVariant ? selectedVariant.inStock === false : !inStock;
@@ -247,7 +256,7 @@ function renderProductPage(p, selectedVariantId, allProducts) {
   const graph = [
     L.organizationNode(),
     L.websiteNode(),
-    productSchema(p, { canonical, desc, colors, sizes, gender, meaning }),
+    productSchema(p, { canonical, desc, colors, sizes, gender, meaning, ordersOpen }),
     {
       '@type': 'BreadcrumbList',
       itemListElement: [
@@ -291,7 +300,7 @@ function renderProductPage(p, selectedVariantId, allProducts) {
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 ${L.headAssets()}
 ${L.socialMeta({ title: `${p.cleanTitle} — Christos.Fashion`, description: desc, url: canonical, image: primaryImage, type: 'product' })}
-<meta property="product:price:amount" content="${((selectedVariant?.price ?? lo) / 100).toFixed(2)}"><meta property="product:price:currency" content="USD"><meta property="product:availability" content="${(selectedVariant ? selectedVariant.inStock !== false : inStock) ? 'in stock' : 'out of stock'}"><meta property="product:brand" content="Christos.Fashion"><meta property="product:condition" content="new">
+<meta property="product:price:amount" content="${((selectedVariant?.price ?? lo) / 100).toFixed(2)}"><meta property="product:price:currency" content="USD"><meta property="product:availability" content="${ordersOpen && (selectedVariant ? selectedVariant.inStock !== false : inStock) ? 'in stock' : 'out of stock'}"><meta property="product:brand" content="Christos.Fashion"><meta property="product:condition" content="new">
 ${primaryImage ? `<link rel="preload" as="image" href="${esc(L.cdn(primaryImage, 1100))}" imagesrcset="${esc([480, 800, 1100].map(w => L.cdn(primaryImage, w) + ' ' + w + 'w').join(', '))}" imagesizes="(max-width: 900px) 100vw, 640px" fetchpriority="high">` : ''}
 ${L.jsonLd(graph)}
 <script src="/js/analytics.js" defer></script>
@@ -314,12 +323,13 @@ ${L.header('shop')}
       <button id="product-add" class="btn btn-primary btn-lg btn-shine" type="button" ${soldOut ? 'disabled' : ''}>${esc(btnLabel)}</button>
       <button class="pdp-save" type="button" data-save="${esc(p.id)}" data-save-title="${esc(p.cleanTitle)}" data-save-url="${esc(p.productUrl)}" data-save-img="${esc(p.image || '')}" data-save-price="${lo}" aria-pressed="false" aria-label="Save ${esc(p.cleanTitle)}">${L.ICONS.heart}</button>
     </div>
+    ${ordersOpen ? '' : '<p class="orders-note"><strong>Orders open soon.</strong> Checkout isn’t open yet. Add this to your bag and it will be saved on this device for when it is.</p>'}
     <div class="pdp-meter" id="pdp-meter" aria-live="polite"></div>
     <div class="pdp-eta"><span aria-hidden="true">📦</span><span><strong>Printed to order for you.</strong> Ships in 2–7 business days; most US orders arrive in about 5–12 business days.</span></div>
     <div class="pdp-trust"><span>🔒 Stripe-secure checkout</span><span>🚚 Free US shipping $50+</span><span>✦ ${sizeLine ? `Sizes ${sizeLine}` : 'Made to order'}</span><span>↺ Misprints made right (30 days)</span></div>
     <div class="pdp-details">
       <details open><summary>Details</summary><div class="pdp-details-body">${parts.paras.map(x => `<p>${esc(x)}</p>`).join('') || `<p>${esc(cleanDescription(p.description))}</p>`}${detailsList}</div></details>
-      <details><summary>Size &amp; fit</summary><div class="pdp-details-body"><p>${sizes.length > 1 ? `Available in ${esc(sizes.join(', '))}.` : (p.category === 'hats' ? 'One size with an adjustable closure — designed to fit most adults.' : 'One size, designed to fit most adults.')}</p>${sizes.length > 1 ? `<p><strong>Between sizes?</strong> Lay a tee that fits you well flat and measure straight across the chest (armpit to armpit) and from the top of the shoulder to the hem. Email those two numbers to <a href="mailto:freddie@wavysites.com?subject=${encodeURIComponent('Sizing help: ' + p.cleanTitle)}">freddie@wavysites.com</a> and we’ll help you pick before you order.</p>` : ''}<p>Each piece is printed to order, so size changes aren’t possible once production starts.</p></div></details>
+      <details><summary>Size &amp; fit</summary><div class="pdp-details-body"><p>${sizes.length > 1 ? `Available in ${esc(sizes.join(', '))}.` : (p.category === 'hats' ? 'One size with an adjustable closure — designed to fit most adults.' : 'One size, designed to fit most adults.')}</p>${chart ? `<p>${esc(chart.fit)}</p>${sizeChartHtml(p, chart)}` : ''}${sizes.length > 1 ? `<p><strong>Not sure?</strong> Lay a tee that fits you well flat and measure straight across the chest (armpit to armpit) and from the top of the shoulder to the hem. ${chart ? 'Match those two numbers to the chart, or email them to' : 'Email those two numbers to'} <a href="mailto:freddie@wavysites.com?subject=${encodeURIComponent('Sizing help: ' + p.cleanTitle)}">freddie@wavysites.com</a> and we’ll help you pick before you order.</p>` : ''}<p>Each piece is printed to order, so size changes aren’t possible once production starts.</p></div></details>
       <details><summary>Care</summary><div class="pdp-details-body">${parts.care.length ? `<ul>${parts.care.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<p>${p.category === 'hats' ? 'Spot clean with cool water and mild detergent; air dry. Avoid the washer and dryer.' : 'Machine wash cold, inside out, with like colors. Tumble dry low. Don’t iron directly on the print.'}</p>`}</div></details>
       <details><summary>Shipping &amp; replacements</summary><div class="pdp-details-body"><p>US only. $5.99 flat under $50, free on $50+. Damaged, defective or misprinted items are made right when reported within 30 days of delivery. <a href="/shipping.html">Shipping policy</a> · <a href="/returns.html">Replacement policy</a></p></div></details>
     </div>

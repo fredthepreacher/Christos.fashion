@@ -1,9 +1,17 @@
 const { fetchCatalog, optionValueMap, stripHtml } = require('../lib/catalog');
+const { acceptsOrders } = require('../lib/runtime');
+const { FREE_SHIPPING_CENTS, FLAT_SHIPPING_CENTS } = require('../lib/layout');
+
+// Google's own taxonomy ids: Hats, and Shirts & Tops.
+const GOOGLE_CATEGORY = { hats: 173, shirts: 212, hoodies: 212 };
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET' && event.httpMethod !== 'HEAD') return { statusCode:405, body:'Method not allowed' };
   try {
     const products = await fetchCatalog(process.env);
+    // Google's rule: out_of_stock when orders are not being accepted. The page's
+    // structured data says the same, so the two never disagree.
+    const availability = acceptsOrders(event) ? 'in_stock' : 'out_of_stock';
     const items = [];
     for (const p of products) {
       const values = optionValueMap(p);
@@ -28,23 +36,25 @@ exports.handler = async (event) => {
         items.push(`\n<item>
 <g:id>${xml(id)}</g:id>
 <title>${xml(titleBits.join(' - '))}</title>
-<description>${xml(p.seoDescription || stripHtml(p.description))}</description>
+<description>${xml(stripHtml(p.description).slice(0, 4900) || p.seoDescription)}</description>
 <link>${xml(link)}</link>
 <g:image_link>${xml(v.image)}</g:image_link>
 ${extraImages.map(img=>`<g:additional_image_link>${xml(img)}</g:additional_image_link>`).join('\n')}
-<g:availability>in_stock</g:availability>
+<g:availability>${availability}</g:availability>
 <g:price>${(v.price/100).toFixed(2)} USD</g:price>
 <g:condition>new</g:condition>
 <g:brand>Christos.Fashion</g:brand>
 <g:mpn>${xml(v.sku || id)}</g:mpn>
 <g:item_group_id>${xml(p.id)}</g:item_group_id>
 ${color?`<g:color>${xml(color.replace(/ \/ /g, '/'))}</g:color>`:''}
-${size?`<g:size>${xml(size)}</g:size>`:''}
+${size?`<g:size>${xml(size)}</g:size>\n<g:size_system>US</g:size_system>`:''}
 <g:gender>${gender}</g:gender>
 <g:age_group>adult</g:age_group>
+<g:google_product_category>${GOOGLE_CATEGORY[p.category] || 212}</g:google_product_category>
 <g:product_type>${xml(productType)}</g:product_type>
 <g:custom_label_0>${xml(campaignLabel)}</g:custom_label_0>
 <g:custom_label_1>${xml(p.category)}</g:custom_label_1>
+<g:shipping><g:country>US</g:country><g:service>Standard</g:service><g:price>${((v.price >= FREE_SHIPPING_CENTS ? 0 : FLAT_SHIPPING_CENTS) / 100).toFixed(2)} USD</g:price></g:shipping>
 <g:shipping_label>${p.category==='hats'?'hats':'apparel'}</g:shipping_label>
 </item>`);
       }

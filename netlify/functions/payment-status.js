@@ -42,11 +42,17 @@ exports.handler = async (event) => {
       return response(404, JSON.stringify({ error: 'Confirmed payment not found' }));
     }
 
+    const paidCents = Number(intent.amount_received || intent.amount || 0);
+    const taxCents = Number((intent.metadata || {}).sales_tax) || 0;
     return response(200, JSON.stringify({
       orderId: intent.id,
       // Fail closed: only an explicitly live Stripe payment is eligible for ads reporting.
       testMode: intent.livemode !== true,
-      value: Number(intent.amount_received || intent.amount || 0) / 100,
+      // What the shopper paid, and what counts as revenue for ads reporting.
+      // Sales tax is passed on to the state, so ROAS must not include it.
+      total: paidCents / 100,
+      value: (paidCents - taxCents) / 100,
+      tax: taxCents / 100,
       currency: String(intent.currency || 'usd').toUpperCase(),
       items: lineItems.map(item => ({
         item_id: String(item.product_id || ''),

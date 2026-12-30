@@ -7,14 +7,14 @@ const SITE = 'https://christos.fashion';
 // sites where it is always "today". Bump a date here when that page's
 // content meaningfully changes.
 const STATIC_URLS = [
-  ['/', '2026-09-25', ['/assets/photos/fof-white-portrait.jpg', '/assets/brand/og-default-v2.jpg']],
-  ['/shop.html', '2026-09-25'],
+  ['/', '2026-12-30', ['/assets/photos/fof-white-portrait.jpg', '/assets/brand/og-default-v2.jpg']],
+  ['/shop.html', '2026-12-30'],
   ['/guides/', '2026-09-25'],
   ...GUIDE_LINKS.map(([href]) => [href, '2026-09-25', [`/assets/brand/og-${href.replace('/guides/', '').replace('.html', '')}.jpg`]]),
   ['/about.html', '2026-09-25', ['/assets/photos/fof-white-portrait.jpg']],
-  ['/faq.html', '2026-09-25'],
+  ['/faq.html', '2026-12-30'],
   ['/contact.html', '2026-09-25'],
-  ['/shipping.html', '2026-09-25'],
+  ['/shipping.html', '2026-12-30'],
   ['/returns.html', '2026-09-25'],
   ['/privacy.html', '2026-09-25'],
   ['/terms.html', '2026-09-25'],

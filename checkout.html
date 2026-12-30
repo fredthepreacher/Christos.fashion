@@ -7,7 +7,7 @@
 <!-- cf:head -->
 <link rel="preload" href="/assets/fonts/inter-tight-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=6.2">
+<link rel="stylesheet" href="/styles.css?v=6.3">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/assets/brand/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
@@ -309,6 +309,7 @@
             <div class="summary-totals">
               <div class="summary-row"><span>Subtotal</span><span id="summary-subtotal">—</span></div>
               <div class="summary-row"><span>Shipping</span><span id="summary-shipping">—</span></div>
+              <div class="summary-row" id="summary-tax-row" hidden><span>Sales tax</span><span id="summary-tax">Enter your address</span></div>
               <div class="summary-row total"><span>Total</span><span id="summary-total">—</span></div>
             </div>
           </div>
@@ -335,6 +336,8 @@
     let shownFor = '';         // the bag that total belongs to
     let lastSecret = '';       // most recent PaymentIntent, for the "did it go through?" check
     let paying = false;
+    let collectsTax = false;   // sales tax is worked out from the address
+    let quotedFor = '';        // the bag and address the shown tax belongs to
 
     // Identifies this checkout attempt so the server can hand back the same
     // PaymentIntent on a retry. Replaced after a successful order.
@@ -368,10 +371,11 @@
     async function boot() {
       CartUI.init();
       renderBag();
-      window.addEventListener('cf:cart-change', () => { if (!paying) renderBag(); });
+      window.addEventListener('cf:cart-change', () => { if (!paying) { renderBag(); quoteTax(); } });
       $('edit-bag').addEventListener('click', () => CartUI.open());
       $('pay-btn').addEventListener('click', handlePayment);
       $('shipping-form').addEventListener('submit', e => { e.preventDefault(); handlePayment(); });
+      $('shipping-form').addEventListener('change', quoteTax);
 
       const items = Cart.items();
       if (!items.length) return;
@@ -387,6 +391,8 @@
           showError('Checkout is temporarily paused while we prepare the shop for orders. You can still browse and save your bag. Please check back soon.');
           return;
         }
+        collectsTax = cfg.salesTax === true;
+        $('summary-tax-row').hidden = !collectsTax;
         if (/^pk_/.test(cfg.stripePublishableKey || '')) key = cfg.stripePublishableKey;
       } catch { /* the payment endpoint still enforces the hold */ }
 
@@ -427,17 +433,41 @@
       if (shownFor !== bagKey(items)) {
         const subtotal = Cart.subtotalCents();
         const shipping = subtotal >= FREE_SHIPPING_CENTS ? 0 : FLAT_SHIPPING_CENTS;
-        showTotals(subtotal, shipping, subtotal + shipping, items);
+        showTotals({ subtotalCents: subtotal, shippingCents: shipping, totalCents: subtotal + shipping }, items);
       }
     }
 
-    function showTotals(subtotal, shipping, total, items) {
-      shownTotalCents = total;
+    // `taxCents` is missing until the server has worked it out for an address.
+    function showTotals({ subtotalCents, shippingCents, taxCents, totalCents }, items) {
+      shownTotalCents = totalCents;
       shownFor = bagKey(items);
-      $('summary-subtotal').textContent = fmt(subtotal);
-      $('summary-shipping').textContent = shipping === 0 ? 'FREE' : fmt(shipping);
-      $('summary-total').textContent = fmt(total);
-      $('pay-amount').textContent = fmt(total);
+      if (taxCents === undefined) quotedFor = '';
+      $('summary-subtotal').textContent = fmt(subtotalCents);
+      $('summary-shipping').textContent = shippingCents === 0 ? 'FREE' : fmt(shippingCents);
+      $('summary-tax').textContent = taxCents === undefined ? 'Enter your address' : fmt(taxCents);
+      $('summary-total').textContent = fmt(totalCents);
+      $('pay-amount').textContent = fmt(totalCents);
+    }
+
+    // Shows sales tax as soon as the address is complete, before the shopper
+    // presses Pay. If this fails, pressing Pay works it out and shows it then.
+    async function quoteTax() {
+      const items = Cart.items();
+      if (!collectsTax || paying || !items.length || !$('shipping-form').checkValidity()) return;
+      const shipping = collectShipping();
+      const key = [bagKey(items), shipping.address1, shipping.city, shipping.state, shipping.zip].join('|');
+      if (key === quotedFor) return;
+      quotedFor = key;
+      try {
+        const res = await fetch('/api/stripe-payment-intent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quoteOnly: true, items: items.map(i => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })), shipping }),
+        });
+        const totals = res.ok ? await res.json() : null;
+        if (totals && Number.isInteger(totals.totalCents) && key === quotedFor && !paying) showTotals(totals, items);
+        else if (key === quotedFor) quotedFor = '';
+      } catch { if (key === quotedFor) quotedFor = ''; }
     }
 
     // The server prices the order from the live catalog and returns a
@@ -495,8 +525,10 @@
 
         // Never charge an amount the shopper has not seen.
         if (payment.totalCents !== shownTotalCents) {
-          showTotals(payment.subtotalCents, payment.shippingCents, payment.totalCents, items);
-          throw new Error(`The price of your bag was updated. Your total is now ${fmt(payment.totalCents)}. You have not been charged. Press Pay again to continue.`);
+          const why = collectsTax && payment.taxCents > 0 && payment.subtotalCents === Cart.subtotalCents()
+            ? `Sales tax of ${fmt(payment.taxCents)} was added for your address.` : 'The price of your bag was updated.';
+          showTotals(payment, items);
+          throw new Error(`${why} Your total is now ${fmt(payment.totalCents)}. You have not been charged. Press Pay again to continue.`);
         }
 
         lastSecret = payment.clientSecret;

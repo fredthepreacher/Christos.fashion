@@ -12,6 +12,7 @@ const mockupVariant = url => Number(/\/mockup\/[^/]+\/(\d+)\//.exec(url)[1]);
 const get = (path, q = {}, host = 'christos.fashion') => productPage.handler({ httpMethod: 'GET', path, queryStringParameters: q, headers: { host } });
 
 before(() => {
+  process.env.CHRISTOS_CHECKOUT_ENABLED = 'true'; process.env.CHRISTOS_SALES_TAX = 'stripe';
   process.env.PRINTIFY_API_KEY = 'fixture'; process.env.PRINTIFY_SHOP_ID = 'fixture';
   global.fetch = async () => ({ ok: true, json: async () => ({ data: catalog, last_page: 1 }) });
 });
@@ -123,4 +124,44 @@ test('a Printify outage serves the last good catalog, not an empty shop', async 
   global.fetch = async () => ({ ok: false, status: 500, text: async () => 'down' });
   assert.equal((await fetchCatalog(process.env, { noCache: true })).length, 9);
   global.fetch = ok;
+});
+
+test('while checkout is closed, no page or feed says in stock, and shoppers are told', async () => {
+  process.env.CHRISTOS_CHECKOUT_ENABLED = 'false';
+  try {
+    for (const p of products) {
+      const { body } = await get(p.productUrl);
+      assert.doesNotMatch(body, /schema\.org\/InStock|content="in stock"/, p.cleanTitle);
+      assert.match(body, /Orders open soon/, p.cleanTitle);
+    }
+    const f = (await feed.handler({ httpMethod: 'GET', headers: { host: 'christos.fashion' } })).body;
+    assert.doesNotMatch(f, />in_stock</); assert.equal(f.match(/>out_of_stock</g).length, 98);
+  } finally { process.env.CHRISTOS_CHECKOUT_ENABLED = 'true'; }
+  assert.doesNotMatch((await get(products[0].productUrl)).body, /Orders open soon/);
+});
+
+test('size chart follows the real blank and disappears when it does not match', async () => {
+  const { sizeChartFor, SIZE_CHARTS } = require('../netlify/lib/size-charts');
+  for (const c of Object.values(SIZE_CHARTS)) {
+    const rows = Object.values(c.sizes);
+    rows.slice(1).forEach((r, i) => assert.ok(r[0] > rows[i][0] && r[1] > rows[i][1], 'sizes grow'));
+  }
+  assert.deepEqual(sizeChartFor({ blueprintId: 1382 }, ['M']).rows, [{ size: 'M', width: 20.75, length: 27.75 }]);
+  assert.equal(sizeChartFor({ blueprintId: 6 }, ['XS', 'S']), null, 'a size the blank does not come in');
+  assert.equal(sizeChartFor({ blueprintId: 999 }, ['M']), null);
+  assert.equal(sizeChartFor({}, ['M']), null);
+  const tee = products.find(p => p.slug.startsWith('faith-over-fear'));
+  assert.match(productPage.renderProductPage({ ...tee, blueprintId: 1382 }, 0, products), /<th scope="row">3XL<\/th><td>28\.75<\/td><td>31\.25<\/td>/);
+  assert.doesNotMatch(productPage.renderProductPage({ ...tee, blueprintId: null }, 0, products), /class="size-chart"/);
+});
+
+test('descriptions fit in search results and state live sizes and colors', () => {
+  for (const p of products) assert.ok(p.seoDescription.length <= 165, `${p.cleanTitle}: ${p.seoDescription.length}`);
+  assert.match(products.find(p => p.slug.startsWith('faith-over-fear')).seoDescription, /7 colors, sizes XS–3XL/);
+  assert.equal(products.find(p => p.id === '6a43291780b206a88b0fea4f').cleanTitle, 'I Thought It Was Over, God Had Other Plans Tee');
+});
+
+test('the renamed testimony tee keeps its old address working', async () => {
+  const old = await get('/products/i-thought-it-was-over-god-t-shirt--6a43291780b206a88b0fea4f');
+  assert.equal(old.statusCode, 301); assert.match(old.headers.Location, /^\/products\/i-thought-it-was-over-god-had-other-plans-tee--/);
 });
