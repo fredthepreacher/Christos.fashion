@@ -199,3 +199,23 @@ test('the renamed testimony tee keeps its old address working', async () => {
     assert.doesNotMatch(bare, /"material"/);
   });
 }
+
+test('collection pages say orders are closed, in the page itself, only while they are', async () => {
+  const page = async () => (await collectionPage.handler({ httpMethod: 'GET', path: '/collections/christian-shirts', queryStringParameters: {}, headers: { host: 'christos.fashion' } })).body;
+  assert.doesNotMatch(await page(), /Orders open soon/);
+  process.env.CHRISTOS_CHECKOUT_ENABLED = 'false';
+  try {
+    const body = await page();
+    assert.match(body, /class="orders-note"><strong>Orders open soon/);
+    assert.match(body, /"name":"Can I order right now\?"/);
+  } finally { process.env.CHRISTOS_CHECKOUT_ENABLED = 'true'; }
+});
+
+test('a design that shares a guide links to its own section, and the section exists', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  for (const m of require('../netlify/lib/meanings').MEANINGS) {
+    const [file, anchor] = m.guide.split('#');
+    const html = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    if (anchor) assert.ok(html.includes(`id="${anchor}"`), m.guide);
+  }
+});

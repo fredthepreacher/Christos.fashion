@@ -4,7 +4,8 @@
 // from the King James Version (public domain) so it can be reproduced
 // freely. Keyed by the design's slug prefix, matched against the live
 // product slug, so a new Printify product picks up its meaning
-// automatically when its title starts with a known design name.
+// automatically when its title starts with a known design name. Two designs
+// share a guide with a sister design, so their link opens at their own section.
 // ============================================================
 const MEANINGS = [
   {
@@ -29,7 +30,7 @@ const MEANINGS = [
     key: 'prayer-is-my-therapy', name: 'Prayer Is My Therapy', art: '/assets/designs/prayer-is-my-therapy.webp',
     verse: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God.', ref: 'Philippians 4:6',
     summary: '“Prayer Is My Therapy” is a reminder to bring every burden, question and victory to God in prayer (Philippians 4:6–7). It expresses faith; it does not replace appropriate care.',
-    guide: '/guides/scripture-is-my-therapy-meaning.html',
+    guide: '/guides/scripture-is-my-therapy-meaning.html#prayer',
   },
   {
     key: 'pray-work-repeat', name: 'Pray. Work. Repeat.', art: '/assets/designs/pray-work-repeat-clean.webp',
@@ -41,7 +42,7 @@ const MEANINGS = [
     key: 'work-hard-god-first', name: 'Work Hard, God First', art: '/assets/designs/work-hard-god-first.webp',
     verse: 'But seek ye first the kingdom of God, and his righteousness; and all these things shall be added unto you.', ref: 'Matthew 6:33',
     summary: '“Work Hard, God First” puts ambition in the right order: seek God first (Matthew 6:33), then give your work everything you have.',
-    guide: '/guides/pray-work-repeat-meaning.html',
+    guide: '/guides/pray-work-repeat-meaning.html#god-first',
   },
   {
     key: 'built-by-faith', name: 'Built by Faith', art: '/assets/designs/built-by-faith-clean.webp',

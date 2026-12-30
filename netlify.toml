@@ -44,6 +44,20 @@
   status = 404
   force  = true
 
+# The owner's other address. It sends visitors here once its DNS points at this
+# site; until then the rule does nothing.
+[[redirects]]
+  from   = "https://christos.clothing/*"
+  to     = "https://christos.fashion/:splat"
+  status = 301
+  force  = true
+
+[[redirects]]
+  from   = "https://www.christos.clothing/*"
+  to     = "https://christos.fashion/:splat"
+  status = 301
+  force  = true
+
 # The shop is server-rendered from the live Printify catalog (crawlable by AI
 # answer engines that don't run JavaScript). /collections/all 301s here.
 [[redirects]]
