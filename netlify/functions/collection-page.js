@@ -1,6 +1,6 @@
 const { fetchCatalog } = require('../lib/catalog');
 const L = require('../lib/layout');
-const { isPreview } = require('../lib/runtime');
+const { isPreview, acceptsOrders } = require('../lib/runtime');
 const { MEANINGS, meaningFor } = require('../lib/meanings');
 const { productFacts } = require('../lib/facts');
 
@@ -28,7 +28,7 @@ const COLLECTIONS = {
   },
   'christian-shirts': {
     name: 'Christian Shirts', crumb: 'Christian Shirts', eyebrow: 'Wear the Message',
-    title: 'Christian t-shirts <em>built for everyday faith.</em>',
+    title: 'Christian <span style="white-space:nowrap">t-shirts</span> <em>built for everyday faith.</em>',
     intro: 'Christian graphic tees with messages worth carrying — <strong>Faith Over Fear</strong>, <strong>Built by Faith</strong>, <strong>Pray. Work. Repeat.</strong>, <strong>Work Hard, God First</strong> and <strong>I Thought It Was Over</strong>. Sizes run up to 5XL depending on the shirt, every one is printed to order, and each design is tied to a verse — tap any design to read the meaning behind it.',
     match: p => p.category === 'shirts',
     seoTitle: 'Christian T-Shirts — Faith Over Fear & More | Christos.Fashion',
@@ -98,7 +98,7 @@ async function handle(event) {
     // An empty collection is still served so links keep working, but it is
     // not indexed (thin content). Meta tag and header come from one value.
     const robots = products.length ? 'index, follow, max-image-preview:large, max-snippet:-1' : 'noindex, follow';
-    return response(200, render(cfg, slug, products, robots), robots);
+    return response(200, render(cfg, slug, products, robots, { ordersOpen: acceptsOrders(event) }), robots);
   } catch (err) {
     console.error('collection-page error:', err.message);
     return response(503, simplePage('Temporarily unavailable', 'One Moment', 'We couldn’t load <em>the collection.</em>', 'Please try again shortly.'), 'noindex, nofollow');
@@ -108,7 +108,7 @@ async function handle(event) {
 const esc = L.esc;
 const money = L.money;
 
-function buildCollectionFaq(cfg, slug, products) {
+function buildCollectionFaq(cfg, slug, products, ordersOpen = true) {
   const names = products.map(p => p.cleanTitle);
   const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : (a[0] || '');
   const prices = products.flatMap(p => p.variants.map(v => v.price)).filter(Number.isFinite);
@@ -116,6 +116,8 @@ function buildCollectionFaq(cfg, slug, products) {
   const N = slug === 'all' ? 'The Christos.Fashion collection' : cfg.name;
   const bare = slug === 'all' ? 'Christos.Fashion' : cfg.name.replace(/^The\s+/i, '');
   const pairs = [];
+  // First, because it is the answer that changes what a shopper does next.
+  if (!ordersOpen) pairs.push(['Can I order right now?', 'Not yet. Orders open soon. You can browse every design now and add pieces to your bag, and the bag is saved on your device until checkout opens.']);
   pairs.push([slug === 'all' ? 'What does Christos.Fashion sell?' : `What is ${/^The\s/i.test(cfg.name) ? cfg.name : 'the ' + cfg.name + ' collection'}?`, cfg.seoDescription]);
   if (names.length) pairs.push([`What designs are in ${slug === 'all' ? 'the Christos.Fashion collection' : 'the ' + bare + (/(collection)/i.test(cfg.name) ? '' : ' collection')}?`, `${N} currently includes ${names.length} design${names.length === 1 ? '' : 's'}: ${list(names)}. The list comes from the live catalog, so it changes when a design is added or retired.`]);
   if (lo !== null) pairs.push([`How much ${slug === 'all' ? 'do Christos.Fashion shirts and hats' : 'does ' + bare + ' apparel'} cost?`, `${N} pieces start at ${money(lo)}. The exact price depends on the size and color chosen, and checkout checks it against the live catalog.`]);
@@ -158,14 +160,14 @@ function heroArt(slug, products) {
   return `<div class="coll-art" aria-hidden="true">${arts.slice(0, 2).map(a => `<img src="${a}" alt="" width="180" height="180" decoding="async">`).join('')}</div>`;
 }
 
-function render(cfg, slug, products, robots) {
+function render(cfg, slug, products, robots, { ordersOpen = true } = {}) {
   const canonical = cfg.canonical || `${L.SITE}/collections/${slug}`;
   const prices = products.flatMap(p => p.variants.map(v => v.price));
   const lo = prices.length ? Math.min(...prices) : 0;
   const cards = products.length
     ? products.map((p, i) => L.productCard(p, i, 'h2')).join('')
     : `<div class="collection-empty" style="grid-column:1/-1;text-align:center;padding:48px 0"><p class="eyebrow">Coming Into Focus</p><h2 class="h-sub">This collection is being restocked.</h2><p style="color:var(--cream-60);margin:10px 0 20px">New designs land here as soon as they’re live.</p><a href="/shop.html" class="btn btn-primary">Browse all products</a></div>`;
-  const faqPairs = buildCollectionFaq(cfg, slug, products);
+  const faqPairs = buildCollectionFaq(cfg, slug, products, ordersOpen);
   const meanings = [];
   products.forEach(p => { const m = meaningFor(p.slug); if (m && !meanings.includes(m)) meanings.push(m); });
 
@@ -230,6 +232,7 @@ ${L.header(slug === 'all' ? 'shop' : 'collections')}
     <h1>${cfg.title}</h1>
     <p class="coll-hero-lede">${cfg.intro}</p>
     <div class="coll-stats"><span class="coll-stat"><strong>${products.length}</strong> design${products.length === 1 ? '' : 's'}</span>${products.length ? `<span class="coll-stat">From <strong>${money(lo)}</strong></span>` : ''}<span class="coll-stat"><strong>Free</strong> US shipping $50+</span><span class="coll-stat">Printed to order</span></div>
+    ${ordersOpen ? '' : '<p class="orders-note"><strong>Orders open soon.</strong> Checkout isn’t open yet. Browse now, and your bag will be saved on this device for when it is.</p>'}
   </div>
   ${heroArt(slug, products)}
 </div></header>
